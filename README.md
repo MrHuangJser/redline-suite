@@ -7,15 +7,40 @@
 **Your build finally sounds like your build.**<br>
 Engine sound, turbo, supercharger, exhaust pops, flames and downshifts for GTA VI story mode. Tuned against real vehicles and driven by the parts on your car.
 
-**149 engine profiles** · **8 electric and hybrid profiles** · **5,784 sounds** · **18 switches**
+**149 engine profiles** · **8 electric and hybrid profiles** · **7,597 sounds** · **18 switches**
 
-[**Download Redline Manager for Windows x64**](https://github.com/ywsav/redline-suite/releases/download/v1.0.7/Redline-Manager-1.0.0.exe)
-
-[**Download Redline 1.0.7 · Full install**](https://github.com/ywsav/redline-suite/releases/download/v1.0.7/Redline-1.0.7-FULL.zip) · [**Update an existing install**](https://github.com/ywsav/redline-suite/releases/download/v1.0.7/Redline-1.0.7-update-only.zip) · [**Watch the showcase**](https://youtu.be/r12GhWq3ho4) · [**Join the Discord**](https://discord.gg/Pkmt8JjHfd) · [Install](#install) · [Quick fixes](#quick-fixes) · [What each part does](#what-each-part-does) · [How to set it off](#how-to-set-it-off) · [Car list](#engine-profiles)
+[**Download Redline 1.0.8 · Full install**](https://github.com/ywsav/redline-suite/releases/download/v1.0.8/Redline-1.0.8-FULL.zip) · [**Update from complete 1.0.7**](https://github.com/ywsav/redline-suite/releases/download/v1.0.8/Redline-1.0.8-UPDATE-from-1.0.7.zip) · [**Watch the showcase**](https://youtu.be/r12GhWq3ho4) · [**Join the Discord**](https://discord.gg/Pkmt8JjHfd) · [Install](#install) · [Quick fixes](#quick-fixes) · [What each part does](#what-each-part-does) · [How to set it off](#how-to-set-it-off) · [Car list](#engine-profiles)
 
 </div>
 
-**New to Redline?** Use the manager or the full ZIP. Both routes include earlier updates. No previous version is required.
+**New to Redline?** Get the full install. No earlier version is needed.
+
+## 1.0.8: Engine Audio Rework, Part 1
+
+Eleven cars have new engine audio, from idle through full throttle, shifts and lift-off. Try them stock and upgraded, then tell us which ones to keep and which still need work.
+
+### Start with these five
+
+| In game | Counterpart and class | Primary audio source | Redline tuning |
+|---|---|---|---|
+| Gauntlet Hellfire | Challenger Demon, muscle | Modified Forza RST / Sash | **Redline-tuned** blower mix and exhaust-specific engine selection |
+| Sugoi | Civic Type R, hot hatch | Modified No Hesi FL5 Adro K20C1 | **Redline-tuned** light throttle with Forza RST FK8 at high RPM |
+| Tailgater S | Audi RS3, sports sedan | Modified Forza RST EA855 | **Redline-tuned** five-cylinder RPM bands, startup and cabin balance |
+| APOC (zion2) | BMW M6, coupe | Modified No Hesi E60 M5 S85 | **Redline-tuned** V10 pull with Forza Sash S85 idle support |
+| Dubsta | Mercedes-AMG G63, SUV | Modified Forza RST M177 | **Redline-tuned** V8 blend with Forza Sash support |
+
+### Try these six experimental profiles
+
+| In game | Counterpart and class | Primary audio source | Redline tuning |
+|---|---|---|---|
+| Tempesta | Huracán, V10 supercar | Modified Forza Horizon 6 RST | **Redline-tuned** idle, V10 rev range and lift transitions |
+| Vitello | Aventador SVJ, V12 supercar | Modified No Hesi SVJ 63 | **Redline-tuned** partial throttle, V12 pull and coast blend |
+| Comet S2 | Porsche 992 GT3 RS, sports car | Modified No Hesi GT3 RS | **Redline-tuned** cabin and exterior takes with window transitions |
+| Dominator GT | Mustang GT, muscle | Modified No Hesi Terminator and GTD | **Redline-tuned** acceleration blended with Forza RST Coyote idle and coast |
+| Itali RSX | Ferrari SF90, supercar | Modified Forza RST | **Redline-tuned** load transitions and shift recovery |
+| Vigero ZX | Camaro ZL1, muscle | Modified Dark Horse Camaro / GM, with a No Hesi layer | **Redline-tuned** pull, stage 3–4 cam idle and Demon-inspired blower response |
+
+The six experimental cars are included in the same download. They're the ones we especially want feedback on before expanding the rebuild. The engine names describe our sound targets. We used related donor engines where appropriate. Other vehicles keep their previous engine profiles.
 
 ## Built on real numbers
 
@@ -86,42 +111,39 @@ The handbrake is **Space** on keyboard, or **A** / **Cross** on a controller. Po
 
 ## Install
 
-[**Download Redline Manager for Windows x64**](https://github.com/ywsav/redline-suite/releases/download/v1.0.7/Redline-Manager-1.0.0.exe) (optional, unsigned, requires .NET Framework 4.8).
+[**Download Redline 1.0.8 · Full install**](https://github.com/ywsav/redline-suite/releases/download/v1.0.8/Redline-1.0.8-FULL.zip) (721 MB) for a new install, missing sounds or if you are not sure. It includes every earlier update.
 
-Close the game and select the runner that created your latest vise.log. For LMB, check the bin folder. The manager checks your Redline files and offers to install, update or repair 1.0.7. It can use a verified ZIP beside the app or download one with your approval. Backups stay separate for each game folder. Uninstall keeps your settings and unrecognized files.
+[**Update from complete 1.0.7**](https://github.com/ywsav/redline-suite/releases/download/v1.0.8/Redline-1.0.8-UPDATE-from-1.0.7.zip) (198 MB) only over a complete, unmodified 1.0.7. Keep your own Spool.ini.
 
-Use **Get latest VISE** to open the [official VISE releases](https://github.com/letilav0/VISE/releases) if you need the Windows Runner Bundle. Install VISE separately. You can close the manager before playing.
+**Choose one ZIP.** GTA VI build 1.0.2.1 in offline story mode and VISE are required separately. This version was tested with VISE 1.1.0. The automatic GitHub source code archives do not include the sound libraries.
 
-### Manual downloads
-
-[**Download Redline 1.0.7 · Full install**](https://github.com/ywsav/redline-suite/releases/download/v1.0.7/Redline-1.0.7-FULL.zip) (449 MB) for a new install, missing sounds or an uncertain setup. It includes all Redline updates. GTA VI build 1.0.2.1 in offline story mode and VISE 0.9.x are required separately.
-
-[**Update an existing install**](https://github.com/ywsav/redline-suite/releases/download/v1.0.7/Redline-1.0.7-update-only.zip) (10.4 MB) only if you already have a complete earlier 1.0.x installation. This file leaves Spool.ini alone.
-
-**For manual installation, choose one ZIP.** The automatic GitHub source code archives do not include the sound libraries.
+**Do not use Redline Manager 1.0.0 with this version.** It was made for 1.0.7 and would put the old files back.
 
 1. Close the game and back up any Redline files you already have.
 2. Extract the archive. Find your active runner folder by checking where the game created the newest vise.log. For LMB this is usually the bin folder.
 3. Copy the scripts and plugins folders directly into that folder. Merge the folders and replace older Redline files. Keep your own plugins/Spool.ini if you customized it.
 4. Restart. Open **Pause > VISE Plugins > Redline Suite** or **VISE > Extensions & Custom Menus > Redline Suite**. Resume the game to save your choices.
-5. Check the fresh vise.log for **[Redline] Suite 1.0.7 ready** and **EngineTone 5274/5274, Overrun 510/510**. If an older version loads, check the active runner and look for nested scripts or plugins folders.
+5. Check the fresh vise.log for **Suite 1.0.8 ready**, **EngineTone 5351/5351**, **Overrun 2246/2246** and **267/267 EngineTone loops ready**. If an older version loads, check the active runner and look for nested scripts or plugins folders.
 
-## What changed in 1.0.7
+## What else changed in 1.0.8
 
-- **EV intake sound** now defaults to off. Electric motor tones, regeneration and low-speed alerts remain. Turn it on beside **Electric motors** in either Redline menu to restore the previous hiss. Existing settings are kept.
-- Generic induction parts no longer add turbo or blower sounds to electric-only profiles. Explicit Spool.ini overrides still apply.
-- **Dual rear exhausts** now fire both sides together for launch flashes, medium bursts and eligible double pops when the game exposes a left and a right outlet. Big flames already used two outlets.
-- If only one outlet appears at first, Redline checks again on a later pop. It never guesses where a missing pipe should be. Each pop still plays once at the same volume.
-- **Install warnings** now use the VISE game notification when available. The same message stays in vise.log. For missing files, use the latest full download.
+- **Exhaust heat:** tips glow with sustained revs, launch holds, wheelspin and hard driving, then cool down.
+- **Smoke:** a new effect replaces the one behind the repeating hiss on the Demon.
+- **Turbo releases** need built-up boost and a lift or a moving shift. Sitting on the limiter no longer sets them off.
+- **Extras, less tested:** crowd reactions to tuned cars, fitted flame colors and nitrous effects.
+- Handling and shift timing are unchanged.
 
-A player reported a large flame to the left of the Tempesta in the luxury shop on 1.0.6. The shop result still needs checking on 1.0.7. If this happens, compare the same exhaust inside and outside the shop with **Big flames** on and off. Share the car, exhaust, a rear-view clip and the latest Overrun log line containing **FX model**. Redact personal paths before sharing your log.
+Older changes are listed on the [releases page](https://github.com/ywsav/redline-suite/releases).
 
-### Included from 1.0.6
+## Compatibility and known issues
 
-- **Futo (1985)** gets softer pulses at idle and during low and midrange acceleration. **Comet S2** gets a softer idle. Both changes cover the cabin and exterior.
-- **Exhaust compatibility** is available in both menus. Auto checks for KZIOX at startup. Share holds overlapping Redline exhaust and turbo effects manually. Full uses your saved choices. HELD means an effect is paused while its setting stays saved.
-- **Startup checks** flag missing Redline components and audio files in the log. They check expected names and file sizes. Corrupt audio can still pass this check.
-- Earlier updates are included, covering the pause menu, engine loop cleanup, Elegy RB26 tuning, paired flames and optional downshift blips.
+- **Tested on VODKA RDNA with VISE 1.1.0**, game 1.0.2.1, offline story mode. The last test drive covered the Demon and Dubsta, so the other nine cars have had less time on the road.
+- **Regular VODKA, Bogdy, LMB and other runners are untested on 1.0.8.** If 1.0.7 works well for you, keep a copy so you can go back.
+- Some LMB players still hear distorted engine sound. This update does not claim to fix that.
+- You may see a short hitch when the game starts. There is no FPS guarantee.
+- The VISE Plugins list may ignore a controller. Use the arrow keys, Enter and Esc there.
+- With side pipes on the Phoenix, a flame can still come out of the rear.
+- The game's own engine audio can still be heard underneath.
 
 ## The menu
 
@@ -148,7 +170,7 @@ There is also one switch for the whole mod, and **Restore defaults**.
 
 ## Engine profiles
 
-Each profile is modeled on a real engine. The sounds are built from measurements, not copied from recordings, and this mod is not connected to any car maker.
+Each profile is modeled on a real engine. Most are built from measurements of real vehicles. The 11 cars reworked in 1.0.8 use edited recordings, credited under [Sound credits](#sound-credits). This mod is not connected to any car maker.
 
 <details>
 <summary><b>See all 149</b></summary>
@@ -160,7 +182,7 @@ Each profile is modeled on a real engine. The sounds are built from measurements
 ## Quick fixes
 | Problem | Try this |
 |---|---|
-| Most cars have no custom sound | Install Redline-1.0.7-FULL.zip directly in your active runner folder. |
+| Most cars have no custom sound | Install Redline-1.0.8-FULL.zip directly in your active runner folder. |
 | Redline is not in the menu | Check that `Redline.luau` is directly inside `scripts`, with no extra folder around it, and that you copied into the runner you actually play on. |
 | A Redline window is stuck on screen, or Insert crashes the game | Replace the old Redline files and use the pause menu route. |
 | The controller does nothing in the VISE Plugins list | Use the arrow keys, Enter and Esc there. Use the D-pad or left stick inside Redline Suite. |
@@ -176,7 +198,7 @@ If engine audio sounds distorted, compare the same car with **Engine running sou
 
 ### Good to know
 
-- Local targets are regular VODKA and VIctory Bogdy 3.1.1. The latest changes have passed offline checks. In-game results can vary.
+- 1.0.8 was tested on VODKA RDNA with VISE 1.1.0. Other runners are untested on this version.
 - **Back up first.** Keep a copy of your older Redline files so you can put them back.
 - **Known issue:** with side pipes on the Phoenix, a big flame can still come out of the rear.
 
@@ -203,11 +225,22 @@ If engine audio sounds distorted, compare the same car with **Engine running sou
 
 Get help, report bugs, request cars and see what's coming next for Redline and my other mods.
 
+## Sound credits
+
+The recordings behind these 11 cars belong to their creators, not to Redline. They are used with permission. Redline edits, blends and tunes them for GTA VI.
+
+- **RevoluSound Team (RST)**, FH6 sound pack: Gauntlet Hellfire, Tailgater S, Tempesta, Itali RSX and Dubsta, with parts of Sugoi and Dominator GT
+- **Sash**, FH6 sound pack: Gauntlet Hellfire's second exhaust, with parts of APOC and Dubsta
+- **No Hesi**: Vitello, Comet S2, APOC, Sugoi and Dominator GT, with a supporting layer on the Vigero ZX
+- **Camaro sound pack creators** (Dark Horse and GM): Vigero ZX
+
+Please get their original sounds from them. Redline's license does not cover these recordings.
+
 ## Credits and license
 
 **Made by ywsav (Aries).** Copyright (c) 2026, all rights reserved. Free to play with and free to show in videos with credit. Do not reupload it, reuse its files or publish edited versions without permission. See [LICENSE](LICENSE).
 
-Made with the help of AI tools, including the base engine sound. `SHA256SUMS.txt` lists the fingerprint of every file in the official zip. If an unchanged file differs, download a fresh copy.
+Made with the help of AI tools, including the base engine sound of most cars. `SHA256SUMS.txt` lists the fingerprint of every file in the official zip. If an unchanged file differs, download a fresh copy.
 
 Not affiliated with Rockstar Games or Take-Two Interactive. No game files are included.
 

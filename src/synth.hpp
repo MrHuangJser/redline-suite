@@ -1,5 +1,5 @@
-// Redline Automotive Overhaul 1.0.4 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
-// Official author: ywsav. No reuploads, edits for release, or reuse in other mods without permission. See LICENSE.txt.
+// Redline Automotive Overhaul 1.0.8 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
+// Official author: ywsav. No reuploads, edits for release, or reuse in other mods without permission. See LICENSE.
 // Spool - turbo and supercharger sound, made live. No game or Windows code in here, so it also runs in the offline tests.
 // Copyright (C) 2026 ywsav.
 //
@@ -14,6 +14,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
+#include <vector>
 
 namespace spool {
 constexpr float kPi = 3.14159265358979f, kRate = 48000.f;
@@ -58,6 +60,7 @@ struct Input {
     float redline = 6500;
     int kind = 0;
     bool aggressive = true;  // Overrun arms this independently of passive burble.
+    bool demonRace=false;
     int shiftSlot = -1; // Index into the worker-owned EngineTone loops.
     uint32_t car = 0;     // from the model: gives each model its own voice
     int stage = 0;        // engine upgrade 0-4
@@ -67,7 +70,39 @@ struct Input {
     bool hasOutlet=false;
     float outL=0,outR=0;
     float gain_l = 0.7f, gain_r = 0.7f, air = 18000;  // where the car is from the camera
+    float motorL=0,motorR=0;
+    float cruiseWhine=0;
 };
+// Auto Drive can leave the physical trigger at zero. Its input is never fed
+// to boost, shifts, launch detection or any other control.
+template<class Read> inline float lightCruise(const Input& in,Read read) {
+    if (!in.demonRace || in.kind!=int(Kind::Screw) || !in.running || in.inside ||
+        in.launch || in.handbrake || !(in.brake>=0 && in.brake<.02f &&
+        in.rpm>1100 && in.rpm<2850 && in.speed>7 && in.gas>=0 && in.gas<.4f)) return 0;
+    float load=in.gas;
+    if (load<=.01f) {
+        load=read(0xEA0151DCULL);
+        if (!(load>.022f && load<.4f)) return 0;
+        float brake=read(0x0E83633CULL);
+        if (!(brake>=0 && brake<.02f)) return 0;
+    }
+    return ramp(1100,1600,in.rpm)*(1-ramp(2425,2850,in.rpm))*ramp(7,10,in.speed)*
+           ramp(.022f,.105f,load)*(1-ramp(.20f,.4f,load));
+}
+inline void positionInduction(Input& in,float x,float y,float z,float bx,float by,float bz,float yaw){
+    in.motorL=in.motorR=0;
+    const float b2=bx*bx+by*by+bz*bz;
+    if(in.inside || in.kind<int(Kind::Turbo) || in.kind>int(Kind::Centrifugal) ||
+       !(b2>.0001f && b2<100.f) || !std::isfinite(yaw))return;
+    x+=bx;y+=by;z+=bz;
+    float d=std::sqrt(x*x+y*y+z*z);
+    if(!std::isfinite(d))return;
+    float side=(x*std::cos(yaw)+y*std::sin(yaw))/std::max(d,.5f);
+    float angle=(1+std::clamp(.6f*side,-.6f,.6f))*kPi/4;
+    float amp=6.f/std::max(6.f,d);
+    in.motorL=amp*std::cos(angle)-in.gain_l;
+    in.motorR=amp*std::sin(angle)-in.gain_r;
+}
 struct Levels {
     float flutterPitch = 1, flutterAir = 1, flutterRate = 1;
     float volume = 1, whine = 1, whistle = 1, whoosh = 1, blowoff = 1, flutter = 1, inside = 1.0f, inside_hz = 1300, echo = 1, lag = 1;
@@ -116,7 +151,7 @@ struct Voice {
     float whineLift = 0.f;
     Blower blower = Blower::Other;
     float roadSpeed = 0, roadAccel = 0, bypassLoad = 0, freeRev = 0, shiftCut = 0;
-    float intakeLoad = 0, cabinPath = 0, inletBurst = 0;
+    float intakeLoad = 0, inletBurst = 0;
     float inletFill = 0, crack = 0, crackTail = 0;
     bool liftArmed = false;
     float pedalHistory = 0, valveDip = 0, ventAir = 0, returnEdge = 0;
@@ -136,6 +171,7 @@ struct Voice {
     float whistleEnv = 0, briefSpin = 0;
     float peakMs = 0, peakBlend = 0;
     float steadyMs = 0, cruiseBlend = 0, cruiseRpm = 0;
+    int loadedMs=0;
     float gas_peak = 0, quiet_ms = 0, held_ms = 0, rpm_top = 0;
     // sound
     double ph = 0, ph1 = 0, ph2 = 0, ph3 = 0, ph_shaft = 0;
@@ -156,7 +192,9 @@ struct Voice {
     Rng r;
     int blowoffs = 0, flutters = 0;  // for the log
 
+    float cruiseLift=0;
     void choose(const Input& in) {
+        cruiseLift=0;
         kind = static_cast<Kind>(in.kind);
         car = in.car;
         secondaryWhistle = kind == Kind::TwinTurbo ? (car == carKey(0x096412BE222F408BULL) ? 0.f : .55f) : .20f;
@@ -186,7 +224,7 @@ struct Voice {
         blower = profile.voice;
         roadSpeed = std::fabs(in.speed);
         roadAccel = bypassLoad = freeRev = shiftCut = 0;
-        intakeLoad = cabinPath = inletBurst = 0;
+        intakeLoad = inletBurst = 0;
         pedalHistory = in.gas;
         inletFill = crack = crackTail = 0;
         liftArmed = false;
@@ -218,7 +256,7 @@ struct Voice {
         boost = open = a_tone = a_hiss = a_whistle = a_whoosh = 0;
         bov_t = flut_t = 1e9f;
         flut_left = 0;
-        gas_peak = gas_hi = held_ms = 0;
+        gas_peak = gas_hi = held_ms = loadedMs = 0;
         flut_env = flut_body = flut_atk = release_gain = 0;
         flutf = flutb = Svf{};
         returning = false;
@@ -244,33 +282,12 @@ struct Voice {
     }
 
     // One millisecond of engine.
-    void stepVigero(const Input& in, float turn, float pressure, float drag) {
-        // The bypass valve unloads on small throttle openings even at high rpm.
-        // Use pressure change for the short induction rush on a throttle stab.
+    void stepVigeroAir(float turn, float pressure) {
         const float charge = pressure * (0.40f + 0.60f * pressure);
         const float opening = std::max(0.f, charge - intakeLoad);
         inletBurst += (opening - inletBurst) * glide(opening > inletBurst ? 12.f : 65.f);
         intakeLoad += (charge - intakeLoad) * glide(charge > intakeLoad ? 48.f : 21.f);
-        cabinPath += ((in.inside ? 1.f : 0.f) - cabinPath) * glide(55.f);
-
-        const float speedGain = ramp(0.12f, 0.88f, turn);
-        const float leakage = drag * (0.012f + 0.038f * share);
-        a_tone = turn * (leakage + (0.30f + 0.68f * speedGain) * intakeLoad + 0.34f * inletBurst);
         a_hiss = turn * (turn * intakeLoad + 1.6f * inletBurst);
-        // Keep the LT4 pitch and load response. Bias the harmonic balance
-        // toward the Demon: stronger rotor fundamental, less upper whine.
-        const float pull = intakeLoad * (1.f - freeRev) * speedGain;
-        const float transmission = cabinPath * pull;
-        const float dodgeUpper = 0.48f - 0.36f * bypassLoad * (1.f - freeRev);
-        partial[0] = 0.17f - 0.14f * transmission;
-        partial[1] = 0.99f - 0.25f * transmission;
-        partial[2] = 0.13f - 0.09f * transmission;
-        partial[3] = 0.65f * dodgeUpper + 0.35f * (0.48f + 0.04f * pull + 0.46f * transmission);
-        partial[4] = 0.085f - 0.060f * transmission;
-        partial[5] = 0.17f + 0.02f * pull - 0.03f * transmission;
-        rough = 0.061f + 0.051f * pressure + 0.060f * freeRev + 0.05f * inletBurst;
-        growl.set(f_tone, 7.f + 6.f * pull);
-        roar.set(f_tone * 2.f, 8.f + 9.f * pull);
     }
 
     void stepBlower(const Input& in, bool shifting) {
@@ -298,7 +315,10 @@ struct Voice {
         const float turn = clamp01(rpm / std::max(in.redline, 3000.f));
         const float blip = freeRev * ramp(900.f, 4700.f, rise) * gas;
         float pressure = clamp01(bypassLoad + 0.53f * blip);
-        if (blower == Blower::Hellcat) {
+        const bool lt4 = blower == Blower::Vigero;
+        const bool sharedRotor = lt4 || blower == Blower::Hellcat;
+        const float rawPressure = pressure;
+        if (sharedRotor) {
             // The first breath precedes the full note. Let rising revs and
             // pedal demand fill it faster, retaining pressure between blips.
             const float attack = 126.f - 44.f * throttle - 24.f * ramp(900.f,4700.f,rise);
@@ -313,9 +333,14 @@ struct Voice {
         f_crank = std::max(8.f, rpm / 60.f);
         rough = 0.07f + 0.09f * pressure + 0.06f * blip;
         const float pull = bypassLoad * (1.f - freeRev);
-        if (blower == Blower::Vigero) {
-            stepVigero(in, turn, pressure, drag);
-        } else if (blower == Blower::Hellcat) {
+        if (lt4) {
+            // Preserve LT4 belt order, intake and quiet unloaded rotor. Use the
+            // Demon pressure response and harmonic balance as the bypass closes.
+            stepVigeroAir(turn, rawPressure);
+            const float shut = (0.012f + 0.038f * share) * drag * (0.065f / 0.083f);
+            a_tone = turn * (shut + pressure * (1.f - shut));
+        }
+        if (sharedRotor) {
             mainLevel = 1.f;
             secondLevel = 0.48f - 0.36f * pull;
             thirdLevel = 0.14f + 0.06f * pull;
@@ -330,7 +355,7 @@ struct Voice {
         pedalHistory += (gas - pedalHistory) * glide(92.f);
         const float opening = ramp(0.04f, 0.56f, -edge);
         const float closing = ramp(0.035f, 0.54f, edge);
-        const float vent = closing * clamp01(pressure * 1.65f);
+        const float vent = closing * clamp01((lt4 ? rawPressure : pressure) * 1.65f);
         ventAir += (vent - ventAir) * glide(vent > ventAir ? 9.f : 24.f);
         valveDip += (closing - valveDip) * glide(closing > valveDip ? 27.f : 90.f - 79.f * throttle);
         returnEdge += (opening - returnEdge) * glide(opening > returnEdge ? 8.f : 20.f);
@@ -357,13 +382,8 @@ struct Voice {
             a_hiss += 1.12f*turn*crack;
         }
         const float upper = 1.f + 1.38f * bite - 0.52f * dip;
-        if (blower == Blower::Vigero) {
-            partial[3] *= upper;
-            partial[1] *= 1.f - 0.24f * bite;
-        } else {
-            secondLevel *= upper;
-            mainLevel *= 1.f - 0.24f * bite;
-        }
+        secondLevel *= upper;
+        mainLevel *= 1.f - 0.24f * bite;
         whoosh.set(1100.f + 2100.f * turn, 0.8f);
         hiss.set(4300.f, 0.6f);
     }
@@ -458,26 +478,36 @@ struct Voice {
         quiet_ms += 1;
         gas_peak = std::max(gas_peak * 0.9985f, was);
         gas_hi = std::max(gas, gas_hi * 0.9975f);
-        const bool lifted = gas < 0.18f || shifting || (gas_hi > 0.5f && gas < 0.45f * gas_hi);
+        // RPM cycling during launch is not a gear change. Leave pitch and shift timing alone.
+        const bool shiftVent = shifting && in.speed > 6.f && !in.launch && !in.handbrake
+            && in.brake < .25f && rpm_top - rpm > std::max(650.f,.115f*in.redline);
+        const bool closed = in.gas < .4f && (gas < .18f || (gas_hi > .5f && gas < .45f*gas_hi));
+        const bool lifted = closed || shiftVent;
+        if (!in.running || !is_turbo(kind) ) {
+            loadedMs=0; held_ms=gas_peak=0;
+        } else if (in.gas>.45f && was>.18f && !lifted) {
+            if (loadedMs<100) ++loadedMs;
+        } else if (was<.10f && !lifted) loadedMs=0;
         // End the current note smoothly. Do not schedule one extra beat after re-opening.
         if ((!in.running || (in.gas > 0.6f && !shifting && flut_t > 0.09f)) && flut_env > 0) {
             flut_left = 0;
             returning = true;
         }
-        if (!lifted) held_ms += 1;
-        if (lifted && held_ms > 160 && quiet_ms > (shifting ? 260 : 420) && is_turbo(kind)) {
-            const float p = gas_peak * (shifting ? 0.62f : 1.f);
+        if (!lifted && in.running) held_ms += 1;
+        if (lifted && loadedMs>=65 && held_ms > 160 && quiet_ms > (shiftVent ? 260 : 420) && is_turbo(kind)) {
+            const float p = gas_peak * (shiftVent ? 0.62f : 1.f);
             if (p > 0.14f) {
                 if (kind == Kind::Diesel) blow(p * 0.35f);
-                else if (r.uni() < flutter_love || (!shifting && p > 0.65f)) {
-                    chatter(p, shifting);
+                else if (r.uni() < flutter_love || (!shiftVent && p > 0.65f)) {
+                    chatter(p, shiftVent);
                     if (p > 0.45f) blow(p * (0.22f + 0.33f * r.uni()));  // some of it still leaves through the valve
                 } else blow(p);
                 quiet_ms = 0;
             }
             held_ms = 0;
             gas_peak = 0;
-        } else if (lifted) held_ms = 0;
+        }
+        if (lifted) { loadedMs=0; held_ms=gas_peak=0; }
 
         // Small faults of a real machine: nothing holds a perfectly steady pitch or level.
         if (r.uni() < 0.03f) wob_t = r.bi();
@@ -591,8 +621,13 @@ struct Voice {
         gapGain += (targetGap-gapGain)*glide(65.f);
         if (!opened && gapGain < .000001f) gapGain = 0.f;
         const float extra = gapGain * (1.f-std::max(peakBlend,cruiseBlend));
-        const float tone = (1.f + extra) * a_tone * (1.f - .25010579f * cruiseBlend)
+        float tone = (1.f + extra) * a_tone * (1.f - ((in.demonRace && blower==Blower::Hellcat) || blower==Blower::Vigero ? .342f : .25010579f) * cruiseBlend)
                          * (1.f + whineLift * (1.f - cruiseBlend));
+        if (in.demonRace && blower==Blower::Hellcat && in.running && !in.inside && in.gas<.4f &&
+            in.rpm>1100 && in.rpm<2850 && in.speed>7 && !in.launch && !in.handbrake && in.brake<.02f) {
+            cruiseLift+=(in.cruiseWhine-cruiseLift)*glide(in.cruiseWhine>cruiseLift?110.f:45.f);
+            tone*=1.f+.18f*cruiseLift;
+        } else cruiseLift=0;
         float whistleGain = 1.f - .33165608f * cruiseBlend;
         if (peakBlend > 0.f) {
             // Fade the pressure component, leaving the 30% shaft bed.
@@ -609,10 +644,7 @@ struct Voice {
         const bool turbo = is_turbo(kind);
         float amp[14];
         const bool vigero = blower == Blower::Vigero;
-        if (vigero) {
-            for (int i = 0; i < 6; ++i)
-                amp[i] = partial[i] * clamp01((15500.f - 0.5f * s_f * (i + 1)) / 3000.f);
-        } else if (blower != Blower::Other) {
+        if (blower != Blower::Other) {
             amp[0] = mainLevel;
             amp[1] = secondLevel;
             amp[2] = thirdLevel;
@@ -650,10 +682,7 @@ struct Voice {
                 // vowel filters, extra playback threads or per-sample allocations.
                 ph_crank += s_crank / kRate;
                 ph_crank -= std::floor(ph_crank);
-                if (vigero)
-                    ph += 0.5f * s_f / kRate + 0.00072f * white;
-                else
-                    ph += s_f / kRate + 0.0007f * white;
+                ph += s_f / kRate + 0.0007f * white;
                 ph -= std::floor(ph);
                 const float crank = std::sin(2.f * kPi * static_cast<float>(ph_crank));
                 const float angle = 2.f * kPi * static_cast<float>(ph) + rough * crank;
@@ -667,18 +696,12 @@ struct Voice {
                 }
                 whoosh.run(white);
                 hiss.run(white);
-                if (vigero) {
-                    growl.run(white);
-                    roar.run(white);
-                    const float mesh = 0.14f * growl.band + 0.085f * roar.band;
-                    const float texture = 1.f + 0.09f * crank + 0.21f * turb;
-                    y += lv.whine * 0.065f * s_tone * (sum * texture + mesh);
+                const float texture = 1.f + 0.08f * crank + 0.15f * turb;
+                y += lv.whine * 0.083f * s_tone * sum * texture;
+                if (vigero)
                     y += lv.whoosh * s_hiss * (0.041f * whoosh.band + 0.018f * hiss.band);
-                } else {
-                    const float texture = 1.f + 0.08f * crank + 0.15f * turb;
-                    y += lv.whine * 0.083f * s_tone * sum * texture;
+                else
                     y += lv.whoosh * s_hiss * (0.034f * whoosh.band + 0.015f * hiss.band);
-                }
             } else {
                 // The belt hangs on the crank, and the crank jerks forward with every cylinder. That shakes pitch and
                 // level at crank speed, which is the grit a clean whine does not have.
@@ -824,8 +847,8 @@ inline constexpr ShiftProfile rcfShift{
 // LP610-4 LDF. Vc9ryByQpzw 8.00 / 9.76 and cMY2CBPaFAA 141.38.
 // 3960 rpm mid anchor: allow the V10 to sweep through its high band.
 inline constexpr ShiftProfile huracanShift{
-    carKey(0xC5DFEB180225A12AULL),"Huracan",3960,1.22f,1950,290,.11f,.071f,
-    155,205,315,385,92,125,435,515,1700.f,230.f,.07f,false,3.97f,2.15f};
+    carKey(0xC5DFEB180225A12AULL),"Huracan",3960,1.22f,1950,290,.11f,.078f,
+    42,56,126,149,27,39,305,344,1700.f,230.f,.07f,false,3.97f,2.15f};
 // Urus 4.0 TT. RJgAaiNp5PY 14.88 / 42.74, 4dZwKcd1lGE 5.65.
 // Broad converter-auto ramp, with a less pronounced overshoot than the V10.
 inline constexpr ShiftProfile urusShift{
@@ -1320,11 +1343,42 @@ inline constexpr ShiftLoop shiftLoops[] = {
     {&eldo77Shift,L"eldo77_street_out_mid.wav"},
     {&ht41Shift,L"ht41_street_out_mid.wav"},
     {&malibuShift,L"malibu_street_out_mid.wav"},
-    {&crxShift,L"crx_street_out_mid.wav"}
+    {&crxShift,L"crx_street_out_mid.wav"},
+    {&demonShift,L"demon_sport_out_mid.wav"},
+    {&demonShift,L"demon_sport_out_mid.wav"},
+    {&gtShift,L"gt_street_out_mid.wav"},
+    {&zl1Shift,L"zl1_street_out_mid.wav"},
+    {&g35Shift,L"street_out_mid.wav"},
+    {&sf90Shift,L"sf90_street_out_mid.wav"},
+    {&rs3Shift,L"rs3_street_out_mid.wav"},
+    {&m2Shift,L"m2_street_out_mid.wav"},
+    {&x5mShift,L"x5m_street_out_mid.wav"},
+    {&e63Shift,L"e63_street_out_mid.wav"},
+    {&m6Shift,L"m6_street_out_mid.wav"},
+    {&fk8Shift,L"fk8_street_out_mid.wav"},
+    {&ctsvShift,L"ctsv_street_out_mid.wav"},
+    {&viperShift,L"viper_street_out_mid.wav"},
+    {&urusShift,L"urus_street_out_mid.wav"},
+    {&g63Shift,L"g63_street_out_mid.wav"},
+    {&silverShift,L"silver_street_out_mid.wav"},
+    {&w212Shift,L"w212_street_out_mid.wav"},
+    {&gstShift,L"gst_street_out_mid.wav"},
+    {&e30Shift,L"e30_street_out_mid.wav"},
+    {&f512mShift,L"f512m_street_out_mid.wav"},
+    {&vicShift,L"vic_street_out_mid.wav"}
 };
 constexpr int loopCount = sizeof shiftLoops / sizeof shiftLoops[0];
 // Use the same body exhaust slot and stage fallback as EngineTone.
 inline int shiftSlot(uint64_t model, uint32_t tip, int stage, bool probe=false) {
+    if(!probe)switch(model){
+    case 0X2E0B7176D1978A5CULL: return 260;
+    case 0X72D7BF7ED381CA0CULL: return 247;
+    case 0X30034415462A23E1ULL: return 248;
+    case 0XFC18EF4CCE88602DULL: return 250;
+    case 0X973E6181F0D879DDULL: return 251;
+    case 0X460AE9E4BC7992D1ULL: return 255;
+    case 0X370BE17E0B6B7ED5ULL: return 256;
+    }
     switch(model) {
     case 0x6CA96923A869BA29ULL: return probe || tip==0x6391CD2F ? 234 : -1;
     case 0xEBFC100021CE01E2ULL: return probe || tip==0xC7AA7903 ? 235 : -1;
@@ -1522,8 +1576,7 @@ inline int shiftSlot(uint64_t model, uint32_t tip, int stage, bool probe=false) 
         if (tip==0xE79D8E96) return 67;
         return stage>=3 || tip==0x1366CCEC || tip==0xF107A16A ? 66 : 65;
     case 0xD3A19CECE719C563ULL:
-        if (tip==0x11B61978) return 34;
-        return stage>=3 || tip==0xBE21DA9C || tip==0xA2B823CD ? 33 : 32;
+        return 34;
     case 0x370BE17E0B6B7ED5ULL:
         if (tip==0x9B71CC4A) return 37;
         return stage>=3 || tip==0x0A11ABB8 || tip==0xF9E68A3E ? 36 : 35;
@@ -1537,8 +1590,7 @@ inline int shiftSlot(uint64_t model, uint32_t tip, int stage, bool probe=false) 
         if (tip==0x2D0DAF2D) return 46;
         return stage>=3 || tip==0x5D4A0421 || tip==0x9353FBB8 ? 45 : 44;
     case 0xB6D4DCD1E5ACCBE0ULL:
-        if (tip==0x18AE793F) return 49;
-        return stage>=3 || tip==0xA8E77D6B || tip==0xCE0547AA ? 48 : 47;
+        return 49;
     case 0x321B763D05866BADULL:
         if (tip==0xB47B81B0) return 22;
         return stage>=3 || tip==0x8338A1AF || tip==0x376A0877 ? 21 : 20;
@@ -1546,8 +1598,7 @@ inline int shiftSlot(uint64_t model, uint32_t tip, int stage, bool probe=false) 
         if (tip==0x6C66158A) return 25;
         return stage>=3 || tip==0x20E6FB6D || tip==0x47C0491F ? 24 : 23;
     case 0xC5DFEB180225A12AULL:
-        if (tip==0x148AAC1E) return 28;
-        return stage>=3 || tip==0x02B4739E || tip==0x064D0FA3 ? 27 : 26;
+        return 28;
     case 0xA01897A6CC17886AULL:
         if (tip==0x66C2EB62) return 31;
         return stage>=3 || tip==0x01E6A3BF || tip==0x347C86D6 ? 30 : 29;
@@ -1555,15 +1606,14 @@ inline int shiftSlot(uint64_t model, uint32_t tip, int stage, bool probe=false) 
         if (tip==0x0D28E324 || tip==0xB7DCB88D) return 16;
         return stage>=3 || tip==0xBDBABCBD ? 15 : 14;
     case 0xF061C09618DF81F2ULL:
-        if (tip==0x4B78B8B3) return 19;
-        return stage>=3 || tip==0xCD4DC89F || tip==0xF2618D5E ? 18 : 17;
+        return 19;
     case 0x72D7BF7ED381CA0CULL:
         if (tip==0x78C1A42B || tip==0xBB9829D7) return 10;
         return stage>=3 || tip==0x0E19A2D6 || tip==0x66D9D9B5 || tip==0x2B9E09E1 ? 9 : 8;
     case 0x96F79E5E3405B7E9ULL:
         if (tip==0x357E30D2) return 13;
         return stage>=3 || tip==0x36E47B47 ? 12 : 11;
-    case 0x1E4C5B339626C217ULL: return 0;
+    case 0x1E4C5B339626C217ULL: return tip==0xE6345A8E ? 246 : 245;
     case 0x30034415462A23E1ULL:
         if (tip==0x60793F79) return 3;
         if (stage>=3 || tip==0x176E367A || tip==0x445A0F31 ||
@@ -1574,7 +1624,11 @@ inline int shiftSlot(uint64_t model, uint32_t tip, int stage, bool probe=false) 
     default: return -1;
     }
 }
+#include "paired.hpp"
 struct RevSource {
+    const pairshift::Bank* paired=nullptr;
+    const RevSource* recorded=nullptr; // Five contiguous, worker-owned V10 transitions.
+    const RevSource* running[2]{}; // Optional Tempesta load samples, preloaded by the worker.
     static constexpr int count = 44308;
     float pcm[count+1]{};
     int frames = 0;
@@ -1591,7 +1645,7 @@ struct RevSource {
         }
         return sample;
     }
-    bool prepare(const int16_t* samples, int n=count, const ShiftProfile* config=&demonShift) {
+    bool prepare(const int16_t* samples, int n=count, const ShiftProfile* config=&demonShift,bool loadTone=false) {
         if (n<32000 || n>count) return false;
         profile = config;
         // Only the narrow mid-band sources. Do this once at bank load.
@@ -1609,7 +1663,7 @@ struct RevSource {
             const float x = samples[i] / 32768.f;
             edge.run(x);
             roll.run(x + profile->edge * (1.f-.32f*contour) * edge.high(x));
-            pcm[i] = roll.low;
+            pcm[i] = loadTone ? x : roll.low;
             energy += pcm[i]*pcm[i];
             peak = std::max(peak,std::fabs(pcm[i]));
         }
@@ -1663,7 +1717,9 @@ struct Burble {
     }
 };
 
+#include "tempesta.hpp"
 struct RevMatch {
+    TempestaShift v10;
     Burble burble;
     const RevSource* source = nullptr;
     int events = 0, age = 700, off = 0, cursor = 0, available = 0;
@@ -1677,6 +1733,7 @@ struct RevMatch {
     void block(const Input& in, float* out, float cabin = -1.f) {
         if (!source || !source->frames) return;
         const auto& cfg = *source->profile;
+        if(cfg.car==huracanShift.car || source->paired){v10.render(*this,in,out,cabin);return;}
         const bool rolling = in.aggressive && in.running && in.car == cfg.car
             && !in.launch && in.gas <= 0.18f;
         if (!rolling || in.speed < 8.f || in.rpm < 1200.f) {
@@ -1880,6 +1937,26 @@ struct DirectShift {
         if (!active) { low=0; clear=Svf{}; active=true; }
         const auto& cfg=*rev.source->profile;
         const float peak=cfg.peak+(cfg.coastPeak-cfg.peak)*rev.coast;
+        if(rev.source->paired){
+            // Bypass the mid-loop edge boost. Retain distance and cabin filtering.
+            clear.set(std::clamp(cut*(1.f+2.f*cabin),300.f,16000.f),.707f);
+            const float gain=1.16f*(1.f-cabin)+1.25f*lv.inside*cabin;
+            for(int i=0;i<kStep;i++){clear.run(dry[i]);extra[i]=gain*clear.low;}
+            return;
+        }
+        if(cfg.car==huracanShift.car){
+            // The matching interior loop already carries its cabin tone.
+            clear.set(std::clamp(cut*(1.f+3.7f*cabin),300.f,15500.f),.707f);
+            const float gain=1.24f*(1.f-cabin)+1.35f*cabin*lv.inside;
+            const float edge=.29f+(.10f+.12f*rev.v10.accent)*ramp(0,rev.v10.attack,float(rev.age))*
+                             (1.f-ramp(rev.v10.crest,rev.v10.dip+18.f,float(rev.age)));
+            for(int i=0;i<kStep;i++){
+                low+=.087f*(dry[i]-low);
+                clear.run(dry[i]+edge*(dry[i]-low));
+                extra[i]=gain*clear.low;
+            }
+            return;
+        }
         clear.set(std::min(16000.f,cut*(1.f+1.65f*cabin)),.707f);
         for(int i=0;i<kStep;i++) {
             const float ms=float(rev.age-1)+(i+1.f)/kStep;
@@ -1894,7 +1971,43 @@ struct DirectShift {
 };
 
 // Everything after the car: cabin, distance, left and right, a little street echo.
+// Pressure noise is independent of the turbo and never starts a pop or a second voice.
+// One short opening transient followed by aperiodic flow, no pitch or gear changes.
+struct Nitrous {
+    Rng rng{};
+    float env=0, slow=0, body=0, grit=0, puff=0, next=0, catchPeak=0;
+    bool held=false;
+    uint32_t owner=0;
+    float dry[kStep]{};
+    bool block(const Input& in,bool requested,float cabin){
+        if(owner!=in.car){*this=Nitrous{};owner=in.car;}
+        bool on=requested && in.running && in.car && in.rpm>300;
+        if(on&&!held)catchPeak=.9f;
+        held=on;
+        if(!on && env<.0001f){env=0;catchPeak=puff=0;next=0;return false;}
+        float target=on ? (.57f+.25f*clamp01(in.gas)+.18f*clamp01(in.rpm/std::max(in.redline,1000.f))) : 0;
+        float end=env+(target-env)*glide(on?12.f:42.f);
+        float step=(end-env)/kStep;
+        float color=.35f-.21f*cabin;
+        const float level=(.068f+.004f*std::clamp(in.stage,0,4))*(1-.41f*cabin);
+        if(on && (next-=1.f)<=0){puff=.24f+.48f*rng.uni();next=29.f+58.f*rng.uni();}
+        for(float& d:dry){
+            env+=step;
+            float x=rng.bi();
+            grit+=(x-grit)*color;
+            slow+=(grit-slow)*.091f;
+            body+=(slow-body)*.021f;
+            float hiss=(grit-slow)*(.61f+puff+catchPeak);
+            d=level*env*(hiss+(slow-body)*(.95f+1.1f*puff));
+            puff*=.9976f;catchPeak*=.99915f;
+        }
+        env=end;
+        return true;
+    }
+};
 struct Mixer {
+    Nitrous nitrous{};
+    bool flowing=false,nosRequest=false;
     unsigned suite=31;
     float induction=1, release=1, flutterGain=1;
     void suiteMix(Levels& l) {
@@ -1918,6 +2031,9 @@ struct Mixer {
     Input in;
     Levels lv;
     float mono[kStep]{};
+    float motorDry[kStep]{},motorL=0,motorR=0;
+    bool placeMotor=false;
+    Svf motorOne,motorTwo;
     int at = kStep;
     float cabin = 0, cut = 18000, g_l = 0, g_r = 0;
     Svf lp1, lp2, body;
@@ -1947,12 +2063,14 @@ struct Mixer {
         }
         if (mute) {
             const RevSource* src=rev.source;
+            nitrous=Nitrous{}; flowing=false;
             direct=DirectShift{};
             room.reset();
             rev=RevMatch{};
             rev.source=src;
             car=Voice{};
             lp1=lp2=body=Svf{};
+            motorOne=motorTwo=Svf{};motorL=motorR=0;placeMotor=false;
             for (auto& row:line) std::fill(row,row+kMax,0.f);
             std::fill(damp,damp+kLines,0.f);
             w=0; at=kStep; g_l=g_r=0;
@@ -1978,6 +2096,10 @@ struct Mixer {
         }
         else if (car.kind != Kind::None) car = Voice{};
         // Tap the rev-match before the burble and induction share its mix.
+        placeMotor=in.kind>=int(Kind::Turbo)&&in.kind<=int(Kind::Centrifugal)&&
+                   (in.motorL||in.motorR||std::abs(motorL)+std::abs(motorR)>.00001f);
+        if(placeMotor)std::copy(mono,mono+kStep,motorDry);
+        else {motorOne=motorTwo=Svf{};motorL=motorR=0;}
         float blip[kStep]{};
         bool playing=false;
         if (rev.source) {
@@ -1985,11 +2107,19 @@ struct Mixer {
             rev.texture=(suite&8u)!=0;
             rev.block(in, blip, cabin);
             playing=started || rev.lastGain>0;
-            room.block(blip,playing,cabin,lv,rev.source->profile->car==aventadorShift.car);
+            room.block(blip,playing,cabin,lv,rev.source->profile->car==aventadorShift.car || rev.source->recorded);
         } else room.reset();
+        flowing=nitrous.block(in,nosRequest&&(suite&8u),cabin);
         if (!(suite&8u)) { if(rev.burble.level!=0 || rev.burble.load!=0) rev.burble=Burble{}; }
         else if (rev.source && rev.source->frames)
-            rev.burble.block(in,*rev.source,rev.age<rev.duration,mono);
+        {
+            if(!flowing)rev.burble.block(in,*rev.source,rev.age<rev.duration,mono);
+            else {
+                float bodyOnly[kStep]{};
+                rev.burble.block(in,*rev.source,rev.age<rev.duration,bodyOnly);
+                for(int i=0;i<kStep;i++)mono[i]+=bodyOnly[i]*(1.f-.26f*nitrous.env);
+            }
+        }
         const float cabinHz = car.blower == Blower::Vigero ? lv.inside_hz * 1.23f : lv.inside_hz;
         cut = std::exp(std::log(std::max(300.f, in.air)) * (1 - cabin) + std::log(cabinHz) * cabin);
         const float l=in.hasOutlet ? in.outL : in.gain_l;
@@ -2006,6 +2136,7 @@ struct Mixer {
         lp1.set(cut, 0.6f);
         lp2.set(cut * (1 + 0.8f * (1 - cabin)), 0.65f);
         body.set(210, 0.9f);
+        if(placeMotor){motorOne.set(cut,.6f);motorTwo.set(cut*(1+.8f*(1-cabin)),.65f);}
         at = 0;
     }
     void render(float* lr, int frames) {
@@ -2030,11 +2161,25 @@ struct Mixer {
             for (int i = 0; i < kLines; i++) line[i][w] = x + (damp[i] - 0.5f * s) * 0.56f + 1e-20f;
             w = (w + 1) & (kMax - 1);
             float outletL=0,outletR=0;
+            // Apply only the difference to the dry induction. The rev-match,
+            // burble, reflections and centered interior keep their original positions.
+            float ml=0,mr=0;
+            if(placeMotor){
+                motorOne.run(motorDry[at-1]);motorTwo.run(motorOne.low);
+                motorL+=(in.motorL-motorL)*.0008f;motorR+=(in.motorR-motorR)*.0008f;
+                ml=motorTwo.low*(1-cabin)*motorL;mr=motorTwo.low*(1-cabin)*motorR;
+            }
             if (direct.active) {
                 const float a=direct.extra[at-1];
                 outletL=a*direct.left; outletR=a*direct.right;
             }
             const float wet = 0.105f * lv.echo * (1 - 0.8f * cabin);
+            if(flowing){
+                const float d=nitrous.dry[at-1];
+                outletL+=d*((in.hasOutlet?in.outL:in.gain_l)*(1-cabin)+.62f*cabin);
+                outletR+=d*((in.hasOutlet?in.outR:in.gain_r)*(1-cabin)+.62f*cabin);
+            }
+            outletL+=ml;outletR+=mr;
             const float l = (outletL + x * g_l + (d[0] + d[2]) * wet * (g_l + 0.3f)) * lv.volume, rr = (outletR + x * g_r + (d[1] + d[3]) * wet * (g_r + 0.3f)) * lv.volume;
             float reverbL=0, reverbR=0;
             if (room.remaining) {

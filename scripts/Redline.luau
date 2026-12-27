@@ -1,6 +1,6 @@
--- Redline Automotive Overhaul 1.0.7 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
+-- Redline Automotive Overhaul 1.0.8 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
 -- Official author: ywsav. No reuploads, edits for release, or reuse in other mods without permission. See LICENSE.txt.
--- Redline Suite 1.0.7. Settings revision 5. VISE Extensions and VISE Plugins share one settings owner. No window, cursor or key bindings.
+-- Redline Suite 1.0.8. Settings revision 5. VISE Extensions and VISE Plugins share one settings owner. No window, cursor or key bindings.
 local bus,db=vise.events,vise.storage
 if not (bus and bus.on and bus.emit) then
     vise.log("[Redline] Event bus unavailable. Component defaults active.")
@@ -31,9 +31,9 @@ local initialized,changed=false,false
 local compatKey="redline.compat.v1"
 local read,value=pcall(function() return db.get(compatKey) end)
 local compat=(read and (value=="1" or value=="2")) and tonumber(value) or 0
-local dirtyMode,detected=false,false
+local dirtyMode,detected,external=false,false,false
 local modes={"Auto","Share","Full"}
-local function sharing() return compat==1 or (compat==0 and detected) end
+local function sharing() return compat==1 or (compat==0 and (detected or external)) end
 local function compatLabel()
     return "Exhaust compatibility - "..modes[compat+1]..(sharing() and " (sharing)" or "")
 end
@@ -49,6 +49,11 @@ local function notice(msg)
         if ok and ready then pcall(ui.notice,"toast","Redline",msg,nil,5) end
     end
 end
+bus.on("redline.backfire",function(found)
+    if type(found)~="boolean" or external==found then return end
+    external,send,changed=found,true,true
+    if found then notice(sharing() and "Backfire.asi detected. Redline exhaust effects held." or "Backfire.asi detected. Full mode allows overlapping exhaust.") end
+end)
 local reported=false
 bus.on("redline.install",function(result)
     if reported or type(result)~="string" or not result:match("^I[0-7]$") then return end
@@ -154,7 +159,7 @@ local function extensions()
     for _,i in order do
         p:add_toggle("option"..i,rows[i],i==18 and "Optional air sound under load. Requires Electric motors." or "",enabled(i),function(v) change(i,v) end)
     end
-    p:add_action("compat",compatLabel(),"Auto detects KZIOX. Share holds exhaust and turbo. Full uses your saved choices.",function()
+    p:add_action("compat",compatLabel(),"Auto detects KZIOX and Backfire.asi. Share holds exhaust and turbo. Full uses your saved choices.",function()
         setMode((compat+1)%3)
     end)
     p:add_action("reset","Restore defaults","Reset settings. Downshift blips and EV intake default to off.",function()
@@ -248,7 +253,7 @@ vise.on_tick(function(dt)
     if not send then return end
     send=false
     announce()
-    pcall(bus.emit,"redline.panel","C"..tostring(compat)..(detected and "1" or "0"))
+    pcall(bus.emit,"redline.panel","C"..tostring(compat)..((detected or external) and "1" or "0"))
     pcall(bus.emit,"redline.panel",snapshot())
     local bits=master and flags or off
     if sharing() then bits="0000"..bits:sub(5,9).."00"..bits:sub(12,12).."00000"..bits:sub(18,18) end
@@ -281,4 +286,4 @@ vise.on_unload(function(reason)
     announce()
     pcall(publish,defaults)
 end)
-vise.log("[Redline] Suite 1.0.7 ready (dual menu)")
+vise.log("[Redline] Suite 1.0.8 ready (dual menu)")

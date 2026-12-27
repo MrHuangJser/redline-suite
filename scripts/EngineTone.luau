@@ -1,6 +1,6 @@
--- Redline Automotive Overhaul 1.0.7 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
+-- Redline Automotive Overhaul 1.0.8 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
 -- Official author: ywsav. No reuploads, edits for release, or reuse in other mods without permission. See LICENSE.txt.
--- Redline suite 1.0.7 only
+-- Redline suite 1.0.8 only
 -- EngineTone 0.24.0: Hermes, Hustler, Sungrazer, Riata Classic, Patriot, Injection, Transient, Parkland, Bogan, Youga, Youga XL, Transgressor, Guardian TX2, Sandking XL, Kamacho, Shuttle, Bandito, Dominator Buggy, Moocher, Akane, Greta, Sojourn, Grouse, Impaler 80, Crawler, Bison 04, Walton, Rumpo, Speedo, Shifter, FCR 1000, Arcturus, Lasso, Primo, Ganado, Reclaimer (both), Devanity, Manana, Emperor, Tulip M-100, Burrito, Blista, Bison, Phoenix, Ruiner, Tulip, Picador, Stallion, Deviant, Buccaneer, Chino, Rancher, Rebel, Intruder, Penumbra, Hellion, Slamvan, Alvino V1, Carbon RS, Sovereign 107, Sanchez, Street Blazer, Manchez, Bison 3800, Sandking XT, Aleutian, Lowline, Montagne, Montagne Pickup, Stanier, Vamos, Yosemite, Bison 900, Bobcat XL, Montagne XL, Stanier 55, Thrax, Windsor Drop, XLS, Baller, Impaler SZ, Dominator Classic, Coquette Classic, Gauntlet Custom, Chavos XS, Asterope GZ, Riata, Stanier G2, Dorado, Allander, Mamba GT, Zorrusso, Baller ST-D, Landstalker XL, Granger, Granger 3600LX, Contender, Yosemite 1500, Bison 1800, Mesa, Buffalo, Penumbra FF, Feroci, Dominator, Comet, Jubilee, Animus, APOC, Gresley XT, PMP 700, Paragon, Cavalcade XL, Caracara 4x4, Infernus, Cheetah, Emerus, Itali RSX, Coquette, Dominator ASP, Schafter V12, Dubsta, Astron, Sultan, Sentinel Classic 2, Futo, Tailgater S, Drafter, V-STR, Jugular, Growler, Carbonizzare, Elegy, Sugoi, Schafter S, Rebla GTS, Banshee, Vitello, Cypher, Vectre, Tempesta, Toros, Buffalo (2019), Comet S2, FR36, Gauntlet Hellfire, Vigero ZX Convertible, Dominator GT and Coquette D10. Additive engine loop layer using VISE.
 -- Does not change game audio, Overrun, or Spool. No traffic scanning.
 local native = vise.native
@@ -244,7 +244,7 @@ local models = {
         exhausts={[0x1087B4F3]="sport", [0x2B066378]="sport", [0x85B79781]="street"}},
     [modelKey("animus")] = {label="A7 55 TFSI", prefix="a7_", startup=1.8, bands=bands(800,2100,3900,5900), level=.96,
         exhausts={[0xE04C68F4]="sport", [0xD8A07405]="sport", [0x2B8B99DA]="street"}},
-    [modelKey("zion2")] = {label="M6 S85", prefix="m6_", startup=1.8, bands=bands(900,2160,4260,7800), level=.96,
+    [modelKey("zion2")] = {pilotDefault=23, pilotTips={[0x8D587899]=23,[0x73F5C814]=23}, label="M6 S85", prefix="m6_", startup=1.8, bands=bands(900,2160,4260,7800), level=.96,
         exhausts={[0x8D587899]="sport", [0x73F5C814]="sport", [0x42A1F3E5]="street"}},
     [modelKey("gresleyxt")] = {label="Durango SRT 392", prefix="durango_", startup=1.8, bands=bands(825,2175,3975,6075), level=.96,
         exhausts={}},
@@ -262,7 +262,7 @@ local models = {
         exhausts={[0x0A88A01B]="sport", [0x63B45061]="sport", [0x0BFF9FA1]="street"}},
     [modelKey("emerus")] = {label="McLaren Senna", prefix="senna_", startup=1.8, bands=bands(900,2550,4800,7575), level=.96,
         exhausts={[0x2D8AA6DA]="sport", [0xDB918529]="sport", [0x32F73513]="street"}},
-    [modelKey("italirsx")] = {label="SF90 Stradale", prefix="sf90_", startup=1.8, bands=bands(900,2475,4500,6600), level=.96,
+    [modelKey("italirsx")] = {pilotDefault=18, pilotTips={[0x428AF46A]=18,[0x3E5C6F51]=18}, label="SF90 Stradale", prefix="sf90_", startup=1.8, bands=bands(900,2475,4500,6600), level=.96,
         exhausts={[0x428AF46A]="sport", [0x21673437]="sport", [0x3E5C6F51]="street"}},
     [modelKey("coquette")] = {label="C7 Stingray", prefix="c7_", startup=1.8, bands=bands(750,2175,4350,6150), level=.96,
         exhausts={[0x306FE740]="sport", [0x87AA94B0]="sport", [0x974133DD]="street"}},
@@ -270,7 +270,7 @@ local models = {
         exhausts={[0x8F978932]="sport", [0xD91B1B50]="sport", [0x7E0A028F]="sport", [0xD73D34F4]="sport", [0xCC6F1F58]="street"}},
     [modelKey("schafter3")] = {label="E63 AMG W212", prefix="w212_", startup=1.8, bands=bands(900,2325,4200,6150), level=.96,
         exhausts={[0xCB0F8735]="sport", [0xCD2907C4]="sport", [0xAFFE4D73]="street"}},
-    [modelKey("dubsta")] = {label="G63 AMG", prefix="g63_", startup=1.8, bands=bands(900,2475,4125,6000), level=.96,
+    [modelKey("dubsta")] = {pilotDefault=28, pilotTips={[0xC0B88D8C]=28,[0xE7A2655B]=28}, label="G63 AMG", prefix="g63_", startup=1.8, bands=bands(900,2475,4125,6000), level=.96,
         exhausts={[0xC0B88D8C]="sport", [0x4DD6A586]="sport", [0xE7A2655B]="street"}},
     [modelKey("astron")] = {label="Macan Turbo 2.9", prefix="macan_", startup=1.8, bands=bands(800,2300,4100,6500), level=.96,
         exhausts={[0xD4FFFC15]="sport", [0x43CBD763]="sport", [0x5619FBFF]="street"}},
@@ -280,7 +280,7 @@ local models = {
         exhausts={[0xA6D500E0]="sport", [0xB1471B64]="sport", [0xE6EB834C]="street"}},
     [modelKey("futo")] = {label="AE86 4A-GE", prefix="ae86_", startup=1.8, bands=bands(900,2850,3900,7350), level=.96,
         exhausts={[0xCA817DD4]="sport", [0x89A5741D]="sport", [0xFFF1EEF1]="street"}},
-    [modelKey("tailgater2")] = {label="RS3", prefix="rs3_", startup=1.8, bands=bands(840,2280,4320,6480), level=.96,
+    [modelKey("tailgater2")] = {pilotDefault=19, pilotTips={[0x19674A2B]=19,[0xC0169B37]=19}, label="RS3", prefix="rs3_", startup=1.8, bands=bands(840,2280,4320,6480), level=.96,
         exhausts={[0x19674A2B]="sport", [0x01320FB1]="sport", [0xC0169B37]="street"}},
     [modelKey("drafter")] = {label="RS5", prefix="rs5_", startup=1.6, bands=bands(800,2100,4300,6600), level=.96,
         exhausts={[0xE119469D]="sport", [0x21CF4808]="sport", [0x9FC8C311]="street"}},
@@ -294,7 +294,7 @@ local models = {
         exhausts={[0x1366CCEC]="sport", [0xF107A16A]="sport", [0xE79D8E96]="street"}},
     [modelKey("elegy")] = {label="R32 GT-R", prefix="rb26_", fittedOnly=true, startup=1.8, bands=bands(900,2100,4700,7100), level=.96,
         exhausts={[0xBE21DA9C]="sport", [0xA2B823CD]="sport", [0x11B61978]="street"}},
-    [modelKey("sugoi")] = {label="Civic Type R", prefix="fk8_", startup=1.6, bands=bands(900,2700,3900,6300), level=.96,
+    [modelKey("sugoi")] = {pilotDefault=24, pilotTips={[0x0A11ABB8]=24,[0x9B71CC4A]=24}, label="Civic Type R", prefix="fk8_", startup=1.6, bands=bands(900,2700,3900,6300), level=.96,
         exhausts={[0x0A11ABB8]="sport", [0xF9E68A3E]="sport", [0x9B71CC4A]="street"}},
     [modelKey("schafters")] = {label="E63 S", prefix="e63_", startup=1.9, bands=bands(900,2550,3825,6300), level=.96,
         exhausts={[0xA6B0504B]="sport", [0xAC0E5D3B]="sport", [0x91F6A7EC]="street"}},
@@ -302,29 +302,29 @@ local models = {
         exhausts={[0xE3014FE5]="sport", [0x2D6D65BC]="sport", [0x87AD9847]="street"}},
     [modelKey("banshee")] = {label="Viper", prefix="viper_", startup=1.8, bands=bands(780,1800,4200,6540), level=.96,
         exhausts={[0x5D4A0421]="sport", [0x9353FBB8]="sport", [0x2D0DAF2D]="street"}},
-    [modelKey("vitello")] = {label="Aventador SV", prefix="aventador_", startup=2.2, bands=bands(1000,2300,4200,6850), level=.96,
+    [modelKey("vitello")] = {label="Aventador SV", prefix="aventador_", pilotDefault=10, pilotTips={[0xA8E77D6B]=10,[0x18AE793F]=10}, startup=2.2, bands=bands(1000,2300,4200,6850), level=.96,
         exhausts={[0xA8E77D6B]="sport", [0xCE0547AA]="sport", [0x18AE793F]="street"}},
     [modelKey("cypher")] = {label="M2", prefix="m2_", startup=2.0, bands=bands(900,2400,3900,6400), level=.96,
         exhausts={[0x8338A1AF]="sport", [0x376A0877]="sport", [0xB47B81B0]="street"}},
     [modelKey("vectre")] = {label="RC F", prefix="rcf_", startup=1.6, bands=bands(750,2175,3975,6900), level=.96,
         exhausts={[0x20E6FB6D]="sport", [0x47C0491F]="sport", [0x6C66158A]="street"}},
-    [modelKey("tempesta")] = {label="Huracan", prefix="huracan_", startup=2.1, bands=bands(900,2400,3960,7860), level=.96,
+    [modelKey("tempesta")] = {label="Huracan", prefix="huracan_", pilotDefault=9, pilotTips={[0x02B4739E]=9,[0x148AAC1E]=9}, startup=2.1, bands=bands(900,2400,3960,7860), level=.96,
         exhausts={[0x02B4739E]="sport", [0x064D0FA3]="sport", [0x148AAC1E]="street"}},
     [modelKey("toros")] = {label="Urus", prefix="urus_", startup=2.2, bands=bands(900,1950,3825,6000), level=.96,
         exhausts={[0x01E6A3BF]="sport", [0x347C86D6]="sport", [0x66C2EB62]="street"}},
     [modelKey("buffalo6")] = {label="Charger 392", prefix="charger_", startup=1.8, bands=bands(825,1950,3900,5400), level=.96,
         exhausts={[0xBDBABCBD]="sport", [0xB7DCB88D]="street"}},
-    [modelKey("comet7")] = {label="Carrera S", startup=1.9, prefix="carrera_", bands=bands(850,2300,4200,6600), level=.96,
+    [modelKey("comet7")] = {label="Carrera S", startup=1.9, prefix="carrera_", pilotDefault=12, pilotTips={[0xCD4DC89F]=12,[0x4B78B8B3]=12}, bands=bands(850,2300,4200,6600), level=.96,
         exhausts={[0xCD4DC89F]="sport", [0xF2618D5E]="sport", [0x4B78B8B3]="street"}},
-    [modelKey("dominator9")] = {label="Mustang GT", startup=1.8, prefix="gt_", bands=bands(870,2175,3900,6000), level=.96,
+    [modelKey("dominator9")] = {pilotDefault=15, pilotTips={[0x0E19A2D6]=15,[0x78C1A42B]=15}, label="Mustang GT", startup=1.8, prefix="gt_", bands=bands(870,2175,3900,6000), level=.96,
         exhausts={[0x66D9D9B5]="sport",[0x2B9E09E1]="sport",[0x78C1A42B]="street",[0xBB9829D7]="street"}},
     [modelKey("coquette4")] = {label="C8", startup=2.0, prefix="c8_", bands=bands(810,1800,3600,5400), level=.96,
         exhausts={[0x36E47B47]="sport",[0x357E30D2]="street"}},
     [modelKey("fr36")] = {label="FR36", startup=1.8, prefix="", bands=BANDS, exhausts=EXHAUST, level=1},
-    [modelKey("gauntlet4")] = {label="Demon", startup=2.0, prefix="demon_", bands=bands(750,2100,3900,5400), level=.96,
+    [modelKey("gauntlet4")] = {label="Demon", startup=2.0, prefix="demon_", pilotDefault=13, pilotTips={[0xE6345A8E]=14,[0x24C64F26]=13}, bands=bands(750,2100,3900,5400), level=.96,
         exhausts={[0x82409184]="sport",[0xE6345A8E]="sport",[0x13A1ACA5]="sport",
             [0xFDCA80F7]="sport",[0x24C64F26]="street"}},
-    [modelKey("vigero3")] = {label="ZL1", startup=2.0, prefix="zl1_", camStage=3, camRPM=885, bands=bands(660,2100,3780,5700), level=.96,
+    [modelKey("vigero3")] = {pilotDefault=16, pilotTips={[0x445A0F31]=16,[0x60793F79]=16}, label="ZL1", startup=2.0, prefix="zl1_", camStage=3, camRPM=885, bands=bands(660,2100,3780,5700), level=.96,
         exhausts={[0x176E367A]="sport",[0x445A0F31]="sport",[0x214B411A]="sport",
             [0x37116CA6]="sport",[0x60793F79]="street"}},
 }
@@ -376,10 +376,87 @@ local electric = {
     [modelKey("eboost")]=7,[modelKey("erode")]=8,
 }
 local ev, moving = nil,false
+-- Rebuilt vehicles use their confirmed bank at every stage, with explicit tip overrides.
+-- Wait for the bank on a missing device. GTA continues playing in the meantime.
+local rst={formats={[25]="T%d %d %d %d %d 25",[26]="T%d %d %d %d %d 26",[27]="T%d %d %d %d %d 27",[28]="T%d %d %d %d %d 28",[29]="T%d %d %d %d %d 29",[30]="T%d %d %d %d %d 30",[31]="T%d %d %d %d %d 31",[32]="T%d %d %d %d %d 32",[33]="T%d %d %d %d %d 33",[34]="T%d %d %d %d %d 34",[15]="T%d %d %d %d %d 15",[16]="T%d %d %d %d %d 16",[17]="T%d %d %d %d %d 17",[18]="T%d %d %d %d %d 18",[19]="T%d %d %d %d %d 19",[20]="T%d %d %d %d %d 20",[21]="T%d %d %d %d %d 21",[22]="T%d %d %d %d %d 22",[23]="T%d %d %d %d %d 23",[24]="T%d %d %d %d %d 24"},
+    [15]="dominator9 NH Mustang V8 active, 12 pull / 11 coast",
+    [16]="vigero3 Muscle_4 active, 11 pull / 9 coast",
+    [17]="fr36 VQ35DE active, 15 pull / 10 coast",
+    [18]="italirsx F154F active, 13 pull / 14 coast",
+    [19]="tailgater2 EA855 active, 14 pull / 17 coast",
+    [20]="cypher S55 active, 14 pull / 17 coast",
+    [21]="reblagts S63 active, 14 pull / 15 coast",
+    [22]="schafters AMG active, 13 pull / 15 coast",
+    [23]="zion2 NH S85 active, 13 pull / 6 coast",
+    [25]="vstr ctsv active, 9 pull / 10 coast",
+    [26]="banshee viper active, 13 pull / 12 coast",
+    [27]="toros urus active, 8 pull / 13 coast",
+    [28]="dubsta g63 active, 12 pull / 10 coast",
+    [29]="yosemite1500 silver active, 15 pull / 14 coast",
+    [30]="schafter3 w212 active, 13 pull / 15 coast",
+    [31]="penumbraff gst active, 13 pull / 13 coast",
+    [32]="sentinelclassic2 e30 active, 9 pull / 7 coast",
+    [33]="cheetah2 f512m active, 12 pull / 11 coast",
+    [34]="stanierg2 vic active, 6 pull / 6 coast",
+    [24]="sugoi K20 active, 11 pull / 9 coast",
+    huracan_=9,aventador_=10,rb26_=11,carrera_=12,demon_=13,ready=0,probe=0,
+    [9]="Tempesta RST active, 16 pull / 17 coast",
+    [10]="Vitello SVJ 63 active, 15 pull / 15 coast / 15 part",
+    [11]="Elegy pair.1 RST active, 16 pull / 16 coast",
+    [12]="Comet S2 992 GT3 RS active, 15 pull / 13 coast",
+    [14]="Gauntlet Hellfire Demon Sash FH6 active, 8 pull / 7 coast",
+    [13]="Gauntlet Hellfire Demon RST active, 11 pull / 14 coast"}
+local raceLive,raceUntil,raceProbe,raceNext = false,-1,0,0
+local raceLevel,raceCabin,racePan = 0,0,0
+if vise.events and vise.events.on and audioClock then
+    vise.events.on("enginetone.rst4",function(ok)
+        if ok==true then rst.ready=9 raceUntil=audioClock()+.65 end
+    end)
+    vise.events.on("enginetone.rstpair",function(id)
+        if type(id)=="number" and id>=10 and id<=34 and rst[id] then rst.ready=id raceUntil=audioClock()+.65 end
+    end)
+end
 local function motion(msg)
     if vise.events and vise.events.emit then
         pcall(vise.events.emit,"enginetone.motion",msg)
     end
+end
+local ROOM_REFLECTIONS=true
+local room={car=nil,at=0,inside=0,last=0}
+local function updateRoom(car,route)
+    if not ROOM_REFLECTIONS then return end
+    if room.car~=car or room.route~=route then
+        room.car,room.route,room.at,room.inside,room.last=car,route,0,0,0
+        motion("Q0")
+    end
+    if now<room.at then return end
+    room.at=now+.35
+    local id=read("INTERIOR::GET_INTERIOR_FROM_ENTITY","h->i32",car)
+    local covered=type(id)=="number" and id>0
+    if id==0 then
+        local x,y,z=read("ENTITY::GET_ENTITY_COORDS","h,b->v3",car,true)
+        if type(x)=="number" and type(y)=="number" and type(z)=="number" and x==x and y==y and z==z and (x~=0 or y~=0) then
+            covered=read("INTERIOR::IS_COLLISION_MARKED_OUTSIDE","v3->b",x,y,z)==false
+        end
+    end
+    room.inside=covered and math.min(room.inside+1,2) or 0
+    local q=room.inside==2 and route or 0
+    if q~=room.last then motion("Q"..tostring(q)) room.last=q end
+end
+local function raceUpdate(rpm)
+    if type(rpm)~="number" or rpm~=rpm or rpm<150 or rpm>12000 then
+        motion("S")
+        raceUntil=-1
+        return
+    end
+    local gas=read("PAD::GET_CONTROL_NORMAL","i32,u32->f32",0,GAS_CONTROL)
+    if type(gas)~="number" or gas~=gas or gas<=0 then
+        gas=input and input.is_down and input.is_down("W") and 1 or (input and input.pad_axis and input.pad_axis("RT")) or 0
+    end
+    local fmt=rst.formats[raceLive] or raceLive==14 and "T%d %d %d %d %d 14" or raceLive==13 and "T%d %d %d %d %d 13" or raceLive==12 and "T%d %d %d %d %d 12" or raceLive==10 and "T%d %d %d %d %d 10" or raceLive==11 and "T%d %d %d %d %d 11" or "T%d %d %d %d %d"
+    motion(string.format(fmt,math.floor(rpm+.5),math.floor(math.clamp(gas,0,1)*100+.5),raceLevel,raceCabin,racePan))
+    raceNext=now+.028
+    return gas
 end
 local function stopMotor()
     if moving then motion("S") moving=false end
@@ -399,6 +476,39 @@ local function motor(car)
         math.floor(math.clamp(gas,0,1)*100+.5),math.floor(math.clamp(brake,0,1)*100+.5),cabin and 1 or 0))
     moving=true
 end
+
+-- Resolve bones once per vehicle/part. Average their world positions,
+-- so camera rotation, suspension travel and asymmetric tips are respected.
+local function atBones(car,ids,x,y,z)
+    if not ids or not ids[1] or type(x)~="number" or type(y)~="number" or type(z)~="number" then return x,y,z end
+    local a,b,c,n=0,0,0,0
+    for i=1,math.min(4,#ids) do
+        local u,v,w=read("ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE","h,i32->v3",car,ids[i])
+        if type(u)=="number" and type(v)=="number" and type(w)=="number"
+            and (u~=0 or v~=0 or w~=0) and (u-x)^2+(v-y)^2+(w-z)^2<100 then
+            a+=u b+=v c+=w n+=1
+        end
+    end
+    if n>0 then return a/n,b/n,c/n end
+    return x,y,z
+end
+
+local function acousticPoint(car,info,motor)
+    local x,y,z=read("ENTITY::GET_ENTITY_COORDS","h,b->v3",car,true)
+    local key=motor and "engineAnchor" or "pipeAnchors"
+    if not info[key] then
+        local found={}
+        for _,hash in (motor and {0x1324C9DA,0x79625EC4} or {0x80116E55,0xA3779B7D,0xB5A13FD0,0xFEE4D256,0x111776BB}) do
+            local idx=read("ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME","h,u32->i32",car,hash)
+            if type(idx)=="number" and idx>0 and not table.find(found,idx) then
+                table.insert(found,idx)
+                if motor then break end
+            end
+        end
+        info[key]=found
+    end
+    return atBones(car,info[key],x,y,z)
+end
 local function resetDelivery()
     if edge then pcall(audio.stop,edge) end
     edge, loadAt, peak, lastMS = nil,nil,0,0
@@ -409,7 +519,7 @@ local function delivery(car, rpm, ms, info, sig)
     if type(ms) ~= "number" then return end
     lastMS = ms
     if edge and audio.move then
-        local x,y,z=read("ENTITY::GET_ENTITY_COORDS","h,b->v3",car,true)
+        local x,y,z=acousticPoint(car,info,false)
         if type(x)=="number" then pcall(audio.move,edge,x,y,z) end
     end
     if now < slowUntil or rpm < floorRPM or rpm > ceilingRPM or not input then loadAt,peak=nil,0 return end
@@ -438,13 +548,14 @@ local function delivery(car, rpm, ms, info, sig)
     if not kind or edge or now<edgeReady then return end
     local speed=read("ENTITY::GET_ENTITY_SPEED","h->f32",car)
     if type(speed)~="number" or speed<9 or read("PAD::IS_CONTROL_PRESSED","i32,u32->b",0,0x65D24C98)~=false then return end
-    local x,y,z=read("ENTITY::GET_ENTITY_COORDS","h,b->v3",car,true)
+    local x,y,z=acousticPoint(car,info,false)
     if type(x)~="number" or type(y)~="number" or type(z)~="number" then return end
     local open=sig==info.doorKey
     local view=activeInside and not open and "in" or "out"
     local gain=info.gain*(open and .84 or sig==info.glassKey and .82 or activeInside and (vehicle.openAir and .94 or CONFIG.insideGain) or CONFIG.outsideGain)
     local path="EngineToneAudio/"..accentPrefix..view.."_"..kind..".wav"
     local began=audioClock()
+    if info.pilot then path="EngineToneAudio/five_"..(info.pilot==14 and "demonb_" or accentPrefix)..view.."_"..kind..".wav" end
     local ok,id=pcall(audio.play_at,path,x,y,z,{volume=gain*(kind=="lift" and .56 or .46),near=CONFIG.near,far=CONFIG.far})
     local cost=(audioClock()-began)*1000
     if ok and type(id)=="number" then
@@ -481,6 +592,11 @@ local function releaseLoop(id)
 end
 local function unbind()
     resetDelivery()
+    if raceLive then
+        motion("S")
+        room.car=nil
+        raceLive,raceUntil,raceProbe=false,-1,0
+    end
     if bindId ~= nil then releaseLoop(bindId) end
     bindId, activeCar, activeSignature, activeInside = nil, nil, nil, nil
 end
@@ -491,16 +607,24 @@ local function cancelStart()
     if startVoice then pcall(audio.stop, startVoice) end
     armed, startVoice = false, nil
 end
+-- A recent run on the same handle is a proxy, not an engine temperature reading.
+local recentPilot = {car=nil, since=0, last=0}
 local function playStart(car, info, inside, sig)
     local speed = read("ENTITY::GET_ENTITY_SPEED", "h->f32", car)
     if type(speed) ~= "number" or speed < 0 or speed > 1.5 then return end
-    local x,y,z = read("ENTITY::GET_ENTITY_COORDS", "h,b->v3", car, true)
+    local x,y,z = acousticPoint(car,info,true)
     if type(x) ~= "number" or type(y) ~= "number" or type(z) ~= "number" then return end
     local open = sig == info.doorKey
     local view = inside and not open and "in" or "out"
     local gain = info.gain * (open and .84 or sig == info.glassKey and .82 or inside and (vehicle.openAir and .94 or CONFIG.insideGain) or CONFIG.outsideGain)
+    if info.pilot and info.pilot==recentPilot.route and recentPilot.car==car
+        and now-recentPilot.last<120 and recentPilot.last-recentPilot.since>=25 then
+        gain *= .80
+        log(vehicle.label.." recent restart, reduced startup gain")
+    end
     local path = "EngineToneAudio/" .. vehicle.prefix .. info.exhaust .. "_" .. view .. "_start.wav"
     local began = audioClock and audioClock()
+    if info.pilot then path="EngineToneAudio/five_"..(info.pilot==14 and "demonb_" or vehicle.prefix=="" and "fr36_" or vehicle.prefix)..view.."_start.wav" end
     local ok,id = pcall(audio.play_at, path, x,y,z, {volume=gain, near=CONFIG.near, far=CONFIG.far})
     if ok and type(id) == "number" then
         startVoice, startEnd, startLock = id, now + vehicle.startup, now + vehicle.startup + .5
@@ -539,10 +663,11 @@ local function parts(car)
     -- Unknown functional exhaust, tune and intake IDs remain neutral.
     -- Spool owns turbo/supercharger tones. Avoid stepping on its layer.
     local gain = CONFIG.volume * CONFIG.stageGain[stage + 1] * CONFIG.exhaustGain[exhaust] * vehicle.level
+    if vehicle.pilotTips and vehicle.pilotTips[body]==14 then gain *= CONFIG.exhaustGain.street/CONFIG.exhaustGain.sport end
     if induction == 0x03B0DBD7 then gain *= 0.92 end
     local tag = string.format("%08X/%08X/%08X/%08X/%08X/%08X", engine, body, performance, induction, intake, tune)
     if profile and profile.tag == tag then return profile end
-    if not vehicle.fittedOnly and vehicle.prefix ~= "" and stage >= 3 and exhaust == "stock" then
+    if not vehicle.pilotDefault and not vehicle.fittedOnly and vehicle.prefix ~= "" and stage >= 3 and exhaust == "stock" then
         exhaust = "sport"
         gain *= CONFIG.exhaustGain.sport
     end
@@ -550,6 +675,7 @@ local function parts(car)
     -- An intake, tune or tip change that leaves the same audio should not restart the loops.
     local mix = string.format("%s/%d/%.6f",exhaust,stage,gain)
     return {exhaust = exhaust, gain = gain, tag = tag, stage = stage,
+        pilot = vehicle.pilotTips and (vehicle.pilotTips[body] or vehicle.pilotDefault),
         insideKey = mix .. "/inside", outsideKey = mix .. "/outside",
         doorKey = mix .. "/door", glassKey = mix .. "/glass"}
 end
@@ -723,14 +849,33 @@ vise.on_tick(function(dt)
     end
     if pausedBySuite then return end
     if type(dt) ~= "number" or dt <= 0 then suspend() return end
-    if (bindId ~= nil or startVoice or armed or moving) and input then
+    if (bindId ~= nil or startVoice or armed or moving or raceLive) and input then
         local ok, pressed = pcall(pauseEdge)
         if ok and pressed then suspend() return end
     end
     if not (suiteIce or suiteStart or suiteEv) then return end
     now += math.min(dt, 1)
     if dt > 0.50 or not native.available() then clear() return end
-    if now < scanAt then return end
+    local sentRoute=nil
+    if now < scanAt then
+        if raceLive and raceLive==rst.ready and now>=raceNext and stamp and stamp<raceUntil then
+            local value=read("VEHICLE::GET_VEHICLE_ENVEFF_SCALE","h->f32",currentCar)
+            local pedal=raceUpdate(value)
+            -- A short dip can disappear between the normal 100 ms vehicle checks.
+            -- Reuse the motion sample. Only bring the full safety scan forward on recovery.
+            if suiteEdge and pedal and pedal>=.46 and loadAt and not startVoice and not edge
+                and now>=edgeReady and now>=slowUntil and activeCar==currentCar and peak>=shiftRPM then
+                if value<trough then
+                    trough,troughAt=value,lastMS
+                elseif trough>=peak*.45 and trough<=peak*.88 and value>=trough+pickupRPM
+                    and value<peak*.96 and lastMS-loadAt>=220 then
+                    sentRoute=raceLive
+                    scanAt=now
+                end
+            end
+        end
+        if now<scanAt then return end
+    end
     scanAt = now + 0.10
     local ped = read("PLAYER::PLAYER_PED_ID", "->h")
     if not valid(ped) then if currentCar ~= nil then clear() end return end
@@ -747,7 +892,7 @@ vise.on_tick(function(dt)
         ev=type(model)=="string" and electric[string.upper(model)] or nil
         if vehicle then
             setupDelivery()
-            motion("W"..tostring(warmIndex[vehicle.prefix]))
+            if not vehicle.pilotDefault then motion("W"..tostring(warmIndex[vehicle.prefix])) end
         elseif ev then
             log("electric route "..tostring(ev).." selected")
         end
@@ -781,7 +926,7 @@ vise.on_tick(function(dt)
             if now >= startEnd then
                 startVoice = nil
             elseif audio.move then
-                local x,y,z = read("ENTITY::GET_ENTITY_COORDS", "h,b->v3", car, true)
+                local x,y,z = acousticPoint(car,profile,true)
                 if type(x) == "number" then pcall(audio.move, startVoice, x,y,z) end
             end
         end
@@ -820,7 +965,61 @@ vise.on_tick(function(dt)
     if not inside then cabinAt = 0 end
     local sig = inside and cabinKey(car, profile) or profile.outsideKey
     if ignition and not pendingStop then playStart(car, profile, inside, sig) end
+    if profile.pilot then
+        if recentPilot.car~=car or recentPilot.route~=profile.pilot or now-recentPilot.last>=120 then
+            recentPilot.route=profile.pilot
+            recentPilot.car,recentPilot.since=car,now
+        end
+        recentPilot.last=now
+    end
     if not suiteIce then return end
+    local race=stamp and profile.pilot
+    if race and race==rst.ready and stamp<raceUntil and rpm==rpm and rpm<=12000 then
+        if bindId then unbind() end
+        if pendingStop then return end
+        local open=sig==profile.doorKey
+        local perspective=open and .84 or sig==profile.glassKey and .82 or inside and CONFIG.insideGain or CONFIG.outsideGain
+        local attenuation=1
+        racePan=0
+        if not inside and type(x)=="number" and type(y)=="number" and type(z)=="number" then
+            local cx,cy,cz=acousticPoint(car,profile,false)
+            if type(cx)=="number" and type(cy)=="number" and type(cz)=="number" then
+                local distance=math.sqrt((x-cx)^2+(y-cy)^2+(z-cz)^2)
+                if type(yaw)=="number" and distance>.5 then
+                    local a=yaw
+                    local side=((cx-x)*math.cos(a)+(cy-y)*math.sin(a))/distance
+                    racePan=math.floor(math.clamp(side,-1,1)*45+.5)
+                end
+                attenuation=math.clamp((CONFIG.far-distance)/(CONFIG.far-CONFIG.near),0,1)
+            end
+        end
+        raceCabin=inside and not open and 1 or 0
+        do
+            if sig==profile.glassKey then raceCabin=2 end
+            if race==16 and profile.stage>=3 then raceCabin+=4 end
+            -- Make room for the existing start bark and ease back to full gain.
+            if startVoice then perspective *= 1-.22*math.clamp((startEnd-now-.40)/.75,0,1) end
+        end
+        raceLevel=math.floor(math.clamp(profile.gain*perspective*attenuation,0,.72)*1000+.5)
+        if raceLive~=race then log(rst[race].." | "..profile.tag) end
+        updateRoom(car,race)
+        raceLive,activeCar,activeSignature,activeInside=race,car,sig,inside
+        candidateSignature=nil
+        if sentRoute~=race then raceUpdate(rpm) end
+        if suiteEdge and not startVoice and (now>=slowUntil or edge) then delivery(car,rpm,gameTime,profile,sig) end
+        if not reportAt then reportAt=now+15 elseif now>=reportAt then reportAt=now+60 pcall(reportCost) end
+        return
+    end
+    if raceLive then
+        unbind()
+        log("Motion bank released, waiting for readiness")
+    end
+    if race and (race~=rst.probe or now>=raceProbe) then
+        rst.probe=race
+        motion(race>=15 and ("R"..race) or race==9 and "R" or race==10 and "R10" or race==12 and "R12" or race==14 and "R14" or race==13 and "R13" or "R11")
+        raceProbe=now+5
+    end
+    if profile.pilot then return end
     if activeCar == car and activeSignature == sig and bindId ~= nil then
         candidateSignature = nil
         if audioClock and not startVoice and (now>=slowUntil or edge) then
@@ -848,4 +1047,4 @@ vise.on_tick(function(dt)
     if now - candidateSince < delay or now < retryAt or failed >= 3 then return end
     start(car, profile, inside, sig)
 end)
-log("0.24.0-suite.5 ready; 149 combustion, 8 electric routes; FR36, Demon, ZL1, Mustang GT, C8, Charger 392, Carrera S, M2, RC F, Huracan, Urus, R32 GT-R, Civic Type R, E63 S, X5 M, Viper, Aventador SV, RS3, RS5, CTS-V, Project 8, Cayman S, California, W212 E63, G63, Macan Turbo, IS300, E30 M3, AE86, Diablo, F512 M, Senna, SF90, C7, Cobra R, M6, Durango, 300C, Continental GT, Escalade ESV, Raptor, Eclipse, Aristo, S197, Carrera 3.2, Cullinan, A7, Zerouno, P530, Navigator L, Suburban, LTZ, Tundra, Silverado, Ram 1500, Wrangler JK, Charger RT, Divo W16, Dawn V12, GLS 550, Range Rover Sport 5.0, Impala SS LT1, Mustang 289, Sting Ray 327, Challenger 440, Accord J35, Bronco 2.7, Crown Victoria 4.6, Durango 5.9, RAV4 2.5, Daytona Coupe 289, Expedition 3.5, Taurus 3.5, Explorer Sport 3.5, Sport Trac 4.6, Crown Victoria 98, Nova 350, C10 350, Ram 5.9, C20 454, Explorer XLT 4.0, Crown Victoria 272, Panigale V4, Ninja ZX10R, Road King 107, YZ450F, Raptor 700, WR450F, Cummins 6.7, Power Stroke 6.7, Firebird 400, Trans Am 305, Chevelle 350, El Camino 350, 442 400, Javelin 401, Riviera 425, Continental 430, K10 350, Hilux 22R, Q45 VK45DE, Eclipse GT 6G75, Patrol TB42, F100 Y-block 272, Camry 3.0 1MZ-FE, Mark VIII 4.6, Reatta 3800, Seville STS 4.6, Ranchero 351C, F250 390 FE, Ranger 2.3, Eldorado 390, Eldorado 425, Fleetwood HT4100, Malibu 305, Express 5.7, CRX Si 1.5, Ram 5.9 12V, Sonic 1.4T, Jetta 1.4 TSI, Caravan 3.6, Skylark 3300, Impala 305, Scrambler 258, Cummins 5.9 CR, S10 2.8, Econoline 5.4, Express 6.0, Transit 3.5 EB, R nineT boxer, Mercury flathead, Deuce flathead, Comet 170, Bronco 302, H1 6.2 diesel, Baja 1600, Regal 2.0T, Kingswood 400, Stratus 2.7, Tradesman 318, Maxi 360, Cougar 289, F650 6.7, F250 6.7, Crew Chief 3.6, Transit 3.7, Buggy 1600, Mustang Baja 289, Southwind 454")
+log("0.25.2-mini.1 ready; 149 combustion, 8 electric routes; FR36, Demon, ZL1, Mustang GT, C8, Charger 392, Carrera S, M2, RC F, Huracan, Urus, R32 GT-R, Civic Type R, E63 S, X5 M, Viper, Aventador SV, RS3, RS5, CTS-V, Project 8, Cayman S, California, W212 E63, G63, Macan Turbo, IS300, E30 M3, AE86, Diablo, F512 M, Senna, SF90, C7, Cobra R, M6, Durango, 300C, Continental GT, Escalade ESV, Raptor, Eclipse, Aristo, S197, Carrera 3.2, Cullinan, A7, Zerouno, P530, Navigator L, Suburban, LTZ, Tundra, Silverado, Ram 1500, Wrangler JK, Charger RT, Divo W16, Dawn V12, GLS 550, Range Rover Sport 5.0, Impala SS LT1, Mustang 289, Sting Ray 327, Challenger 440, Accord J35, Bronco 2.7, Crown Victoria 4.6, Durango 5.9, RAV4 2.5, Daytona Coupe 289, Expedition 3.5, Taurus 3.5, Explorer Sport 3.5, Sport Trac 4.6, Crown Victoria 98, Nova 350, C10 350, Ram 5.9, C20 454, Explorer XLT 4.0, Crown Victoria 272, Panigale V4, Ninja ZX10R, Road King 107, YZ450F, Raptor 700, WR450F, Cummins 6.7, Power Stroke 6.7, Firebird 400, Trans Am 305, Chevelle 350, El Camino 350, 442 400, Javelin 401, Riviera 425, Continental 430, K10 350, Hilux 22R, Q45 VK45DE, Eclipse GT 6G75, Patrol TB42, F100 Y-block 272, Camry 3.0 1MZ-FE, Mark VIII 4.6, Reatta 3800, Seville STS 4.6, Ranchero 351C, F250 390 FE, Ranger 2.3, Eldorado 390, Eldorado 425, Fleetwood HT4100, Malibu 305, Express 5.7, CRX Si 1.5, Ram 5.9 12V, Sonic 1.4T, Jetta 1.4 TSI, Caravan 3.6, Skylark 3300, Impala 305, Scrambler 258, Cummins 5.9 CR, S10 2.8, Econoline 5.4, Express 6.0, Transit 3.5 EB, R nineT boxer, Mercury flathead, Deuce flathead, Comet 170, Bronco 302, H1 6.2 diesel, Baja 1600, Regal 2.0T, Kingswood 400, Stratus 2.7, Tradesman 318, Maxi 360, Cougar 289, F650 6.7, F250 6.7, Crew Chief 3.6, Transit 3.7, Buggy 1600, Mustang Baja 289, Southwind 454")
