@@ -2,7 +2,7 @@
 -- Official author: ywsav. No reuploads, edits for release, or reuse in other mods without permission. See LICENSE.txt.
 -- Redline suite 1.0.7 only
 -- EngineTone 0.24.0: Hermes, Hustler, Sungrazer, Riata Classic, Patriot, Injection, Transient, Parkland, Bogan, Youga, Youga XL, Transgressor, Guardian TX2, Sandking XL, Kamacho, Shuttle, Bandito, Dominator Buggy, Moocher, Akane, Greta, Sojourn, Grouse, Impaler 80, Crawler, Bison 04, Walton, Rumpo, Speedo, Shifter, FCR 1000, Arcturus, Lasso, Primo, Ganado, Reclaimer (both), Devanity, Manana, Emperor, Tulip M-100, Burrito, Blista, Bison, Phoenix, Ruiner, Tulip, Picador, Stallion, Deviant, Buccaneer, Chino, Rancher, Rebel, Intruder, Penumbra, Hellion, Slamvan, Alvino V1, Carbon RS, Sovereign 107, Sanchez, Street Blazer, Manchez, Bison 3800, Sandking XT, Aleutian, Lowline, Montagne, Montagne Pickup, Stanier, Vamos, Yosemite, Bison 900, Bobcat XL, Montagne XL, Stanier 55, Thrax, Windsor Drop, XLS, Baller, Impaler SZ, Dominator Classic, Coquette Classic, Gauntlet Custom, Chavos XS, Asterope GZ, Riata, Stanier G2, Dorado, Allander, Mamba GT, Zorrusso, Baller ST-D, Landstalker XL, Granger, Granger 3600LX, Contender, Yosemite 1500, Bison 1800, Mesa, Buffalo, Penumbra FF, Feroci, Dominator, Comet, Jubilee, Animus, APOC, Gresley XT, PMP 700, Paragon, Cavalcade XL, Caracara 4x4, Infernus, Cheetah, Emerus, Itali RSX, Coquette, Dominator ASP, Schafter V12, Dubsta, Astron, Sultan, Sentinel Classic 2, Futo, Tailgater S, Drafter, V-STR, Jugular, Growler, Carbonizzare, Elegy, Sugoi, Schafter S, Rebla GTS, Banshee, Vitello, Cypher, Vectre, Tempesta, Toros, Buffalo (2019), Comet S2, FR36, Gauntlet Hellfire, Vigero ZX Convertible, Dominator GT and Coquette D10. Additive engine loop layer using VISE.
--- Does not change game audio, Overrun, or Spool. No traffic scanning.
+-- 不修改游戏原版音频、Overrun 或 Spool，不扫描交通车辆。
 local native = vise.native
 local audio = vise.audio
 local Helpers = require("vise_helpers")
@@ -12,9 +12,9 @@ local CAM_POS, CAM_ROT = "0xF467A691A6ACDFDF", "0xA7D6A859FDAD2D4A"
 local SEAT, TIMER, FADED = "0x8F49AC9944BF22DD", "0x582C0998B0981713", "0x20D007B80AB8D37F"
 local CONFIG = {
     enabled = true,
-    volume = 0.40, -- additive gain for EngineTone only
-    insideGain = 0.76,
-    outsideGain = 1.12201845, -- +1 dB, only in third person
+    volume = 0.40, -- 仅作用于 EngineTone 的叠加音量增益
+    insideGain = 0.76, -- 第一人称车内增益
+    outsideGain = 1.12201845, -- 仅第三人称生效（+1 dB）
     near = 5, far = 35,
     stageGain = {1, 1.04, 1.08, 1.13, 1.18},
     exhaustGain = {stock = 1, small = 1.01, bolted = 1.04, sport = 1.04, street = 1.08},

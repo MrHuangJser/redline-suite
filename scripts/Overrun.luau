@@ -1,40 +1,38 @@
 -- Redline Automotive Overhaul 1.0.7 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
 -- Official author: ywsav. No reuploads, edits for release, or reuse in other mods without permission. See LICENSE.txt.
 -- Redline suite 1.0.7 only
--- Overrun 2.7 | Aggressive downshifts, anti-lag, pops and flames | VISE 0.9.7, game build 1.0.2.1
--- Fit the top exhaust from one of this car's shops and it pops with its own engine: when you lift,
--- on upshifts and downshifts, on the limiter, and with a few stray shots as the revs fall.
--- The engine upgrade sets how hard. Traffic follows the same rules. Saving this file reloads it in game.
+-- Overrun 2.7 | 降档补油、偏时点火、排气回火与火焰 | 适配 VISE 0.9.7+，游戏版本 1.0.2.1
+-- 为车辆改装商店中的顶级排气即可触发专属引擎回火：收油、升/降档、断油限转以及收油降转时的零星回火。
+-- 引擎升级阶段决定回火强度，交通车辆遵循相同规则。保存此文件会在游戏内自动热重载。
 
----------------------------------------------------------------- settings
--- Spool adds a rev-match blip only while the driver has the same top
--- exhaust required for pops. Engine tone and passive burble stay independent.
-local AGGRESSIVE_DOWNSHIFTS = false -- Suite option 5 explicitly arms blips.
-local YOUR_VOLUME = 1.0                       -- everything on your car. 0.8 = quieter. Over 1 starts to distort
-local TRAFFIC_LEVEL = -8                      -- traffic pops against yours, in dB, at 15 m. -5 = louder, -11 = quieter
-local TRAFFIC_FADE = 3.5                      -- dB lost each time the distance doubles. Lower = carries further
-local KIND_VOLUME = { s = 0.60, d = 0.75, m = 0.80, l = 0.84, r = 0.72 } -- single, double, burst, big-flame burst, launch run
--- The rare big flame needs high revs and a hot exhaust (a few seconds of hard driving), then a full lift.
-local LOUD_AT = 0.70                          -- lower = big flames come easier (0 to 1)
-local LOUD_GAP = 14                           -- seconds between big flames at least
-local POP_RATE = 1.0                          -- how often it pops. 0.5 = rarer still, 1.5 = busier
-local QUIET = 2.2                             -- seconds of silence before a smaller pop can follow another
-local MIN_REVS = 0.55                         -- no pops on lifting below this share of the rev range
-local PUNCH = { 0.55, 0.65, 0.80, 0.90, 1.0 } -- how hard it pops: stock, stage 1, 2, 3, 4
-local LAUNCH_POPS = true                      -- hold the handbrake and rev while stopped for rapid pops
+---------------------------------------------------------------- 参数设置
+-- 仅当玩家车辆装配触发回火所需的顶级排气时，Spool 才会叠加降档补油轰油。引擎声浪与低频咕噜声保持独立。
+local AGGRESSIVE_DOWNSHIFTS = false -- 由 Redline 套件选项 5 显式控制降档补油。
+local YOUR_VOLUME = 1.0                       -- 玩家车辆整体回火音量；0.8 更轻，超过 1 可能失真
+local TRAFFIC_LEVEL = -8                      -- 交通车辆在 15 米处相对玩家车辆的音量（dB）；-5 更响，-11 更轻
+local TRAFFIC_FADE = 3.5                      -- 距离每翻倍衰减的 dB 数；数值越低传播越远
+local KIND_VOLUME = { s = 0.60, d = 0.75, m = 0.80, l = 0.84, r = 0.72 } -- 单响、双响、连发、大型火焰连发、弹射起步连发
+-- 罕见的大型排气火焰需要高转速与高温排气（连续激烈驾驶数秒），随后完全松油触发。
+local LOUD_AT = 0.70                          -- 越低越容易触发大型火焰（0 到 1）
+local LOUD_GAP = 14                           -- 两次大型火焰之间的最短间隔（秒）
+local POP_RATE = 1.0                          -- 回火触发频率；0.5 更克制，1.5 更频繁
+local QUIET = 2.2                             -- 较小回火之后需保持安静的最短间隔（秒）
+local MIN_REVS = 0.55                         -- 低于此转速比例时收油不触发回火
+local PUNCH = { 0.55, 0.65, 0.80, 0.90, 1.0 } -- 回火强度：原厂、1/2/3/4 阶引擎
+local LAUNCH_POPS = true                      -- 停车拉手刹踩油门时触发弹射起步连续回火
 local bigFlames=true
 local FLAMES = true
-local FLAME_SIZE = { 2, 3.5, 7, 10.5, 14 }    -- the rare big flame: stock, stage 1, 2, 3, 4
-local FLAME_SHARE = { d = 0.20, m = 0.33, l = 1, r = 0.24 } -- everyday pops only get a small one
+local FLAME_SIZE = { 2, 3.5, 7, 10.5, 14 }    -- 大型火焰尺寸：原厂、1/2/3/4 阶引擎
+local FLAME_SHARE = { d = 0.20, m = 0.33, l = 1, r = 0.24 } -- 普通回火仅产生较小火焰
 local FLAMES_PER = { d = 1, m = 1, l = 2, r = 1 }
-local FLAME_COST_LIMIT = 0.12                 -- flames shrink if a big one slows frames by more than 12%
+local FLAME_COST_LIMIT = 0.12                 -- 若单次大型火焰使帧耗时增加超过 12%，自动缩小火焰尺寸
 local TRAFFIC = true
-local TRAFFIC_RANGE = 280                     -- metres you can hear a tuned car from
-local STREET_CARS = 0                         -- share of sporty traffic that pops without the part. 0 = part only
+local TRAFFIC_RANGE = 280                     -- 可听到改装交通车辆回火的最远距离（米）
+local STREET_CARS = 0                         -- 未装顶级排气的运动型交通车触发回火的概率；0 = 仅限已改装车辆
 
----------------------------------------------------------------- parts (from the game's part files)
--- The letter is the car's voice: a = turbo four, b = six, c = V8 and trucks. Change one to taste.
--- Exhaust tone only for the six paired bikes/quads and two diesel pickups.
+---------------------------------------------------------------- 零件表（取自游戏零件数据）
+-- 字母表示声线类型：a = 涡轮四缸，b = 六缸，c = V8 与卡车，可按喜好调整。
+-- 六款摩托车/全地形车与两款柴油皮卡仅保留排气声线。
 local TOP_EXHAUST = {
     -- Additional end-of-list options for separate shop inventories.
     [0xA92DB504] = "a", -- akane

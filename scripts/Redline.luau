@@ -8,10 +8,10 @@ if not (bus and bus.on and bus.emit) then
 end
 local key="redline.suite.v1"
 local rows={
-    "Launch control pops", "Lift-off pops and anti-lag", "Exhaust flames", "Traffic pops",
-    "Downshift rev-match blips", "Engine running sound", "Engine starts", "Lift and shift accents", "Electric motors",
-    "Turbo whistle and spool", "Blow-off valve", "Supercharger whine", "Exhaust burble",
-    "Turbo flutter", "Shift pops", "Rev limiter pops", "Big flames", "EV intake sound",
+    "弹射起步回火", "收油回火与偏时点火", "排气火焰", "交通车辆回火",
+    "降档补油轰油", "引擎运转声浪", "引擎启动声浪", "收油与换挡声浪细节", "电机声浪",
+    "涡轮哨音与起压", "泄压阀声", "机械增压啸叫", "排气低频咕噜声",
+    "涡轮松油颤音", "换挡回火", "断油回火", "大型排气火焰", "电车进气声",
 }
 local order={1,2,15,16,13,3,17,4,5,6,7,8,9,18,10,11,14,12}
 -- Preserve the original 17 settings and event layout, including on rollback.
@@ -32,10 +32,10 @@ local compatKey="redline.compat.v1"
 local read,value=pcall(function() return db.get(compatKey) end)
 local compat=(read and (value=="1" or value=="2")) and tonumber(value) or 0
 local dirtyMode,detected=false,false
-local modes={"Auto","Share","Full"}
+local modes={"自动","共享","完整"}
 local function sharing() return compat==1 or (compat==0 and detected) end
 local function compatLabel()
-    return "Exhaust compatibility - "..modes[compat+1]..(sharing() and " (sharing)" or "")
+    return "排气兼容模式 - "..modes[compat+1]..(sharing() and " (共享中)" or "")
 end
 local function setMode(n)
     if n==compat then return end
@@ -46,7 +46,7 @@ local function notice(msg)
     local ui=vise.gameui
     if ui and type(ui.notice)=="function" and type(ui.available)=="function" then
         local ok,ready=pcall(ui.available)
-        if ok and ready then pcall(ui.notice,"toast","Redline",msg,nil,5) end
+        if ok and ready then pcall(ui.notice,"toast","Redline 套件",msg,nil,5) end
     end
 end
 local reported=false
@@ -58,8 +58,8 @@ bus.on("redline.install",function(result)
     local missing={}
     if bit32.band(n,1)~=0 then table.insert(missing,"EngineToneAudio") end
     if bit32.band(n,2)~=0 then table.insert(missing,"OverrunAudio") end
-    if bit32.band(n,4)~=0 then table.insert(missing,"suite files") end
-    notice("Check "..table.concat(missing,", ")..". Install the latest full Redline download.")
+    if bit32.band(n,4)~=0 then table.insert(missing,"套件文件") end
+    notice("请检查 "..table.concat(missing,"、").."，并安装最新的完整版 Redline 套件。")
 end)
 local elapsed,scan=0,1
 local times={0,1,5}
@@ -84,7 +84,7 @@ local function scanStartup(dt)
         detected,send,changed=found,true,true
         if found then
             scan=#times+1
-            notice(sharing() and "KZIOX detected. Redline exhaust and turbo effects held." or "KZIOX detected. Full mode allows overlapping effects.")
+            notice(sharing() and "检测到 KZIOX，已暂挂 Redline 排气与涡轮音效。" or "检测到 KZIOX，完整模式允许音效叠加。")
         end
     end
     if scan>#times and not detected then
@@ -149,15 +149,15 @@ local function extensions()
     local lib=require("menu_bridge")
     local candidate=lib.new()
     if type(candidate._shared)~="table" then return false end
-    local p=candidate:add_menu("ywsav.redline","Redline Suite","Engine, exhaust, rev matching and boost")
-    p:add_toggle("master","Enable Redline","Keep individual choices when off.",master,function(v) change(0,v) end)
+    local p=candidate:add_menu("ywsav.redline","Redline 套件","引擎声浪、排气回火、降档补油与增压控制")
+    p:add_toggle("master","启用 Redline","关闭时仍保留各项独立开关设置。",master,function(v) change(0,v) end)
     for _,i in order do
-        p:add_toggle("option"..i,rows[i],i==18 and "Optional air sound under load. Requires Electric motors." or "",enabled(i),function(v) change(i,v) end)
+        p:add_toggle("option"..i,rows[i],i==18 and "负载时的可选进气气流声，需同时开启电机声浪。" or "",enabled(i),function(v) change(i,v) end)
     end
-    p:add_action("compat",compatLabel(),"Auto detects KZIOX. Share holds exhaust and turbo. Full uses your saved choices.",function()
+    p:add_action("compat",compatLabel(),"自动模式会检测 KZIOX；共享模式暂挂排气与涡轮；完整模式按已保存设置运行。",function()
         setMode((compat+1)%3)
     end)
-    p:add_action("reset","Restore defaults","Reset settings. Downshift blips and EV intake default to off.",function()
+    p:add_action("reset","恢复默认设置","重置全部设置。降档补油轰油与电车进气声默认关闭。",function()
         restore()
         p:set_toggle("master",true)
         for _,i in order do p:set_toggle("option"..i,enabled(i)) end
