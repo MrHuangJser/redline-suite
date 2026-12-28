@@ -9,7 +9,7 @@ Engine sound, turbo, supercharger, exhaust pops, flames and downshifts for GTA V
 
 **149 engine profiles** · **8 electric and hybrid profiles** · **7,597 sounds** · **20 switches** · **7 volume levels**
 
-[**Redline Manager for Windows**](https://github.com/ywsav/redline-suite/releases/download/v1.0.9/Redline-Manager-1.0.2.exe) · [**Download Redline 1.0.9 · Full install**](https://github.com/ywsav/redline-suite/releases/download/v1.0.9/Redline-1.0.9-FULL.zip) · [**Update from complete 1.0.8**](https://github.com/ywsav/redline-suite/releases/download/v1.0.9/Redline-1.0.9-UPDATE-from-1.0.8.zip) · [**Watch the showcase**](https://youtu.be/r12GhWq3ho4) · [**Join the Discord**](https://discord.gg/Pkmt8JjHfd) · [Install](#install) · [Quick fixes](#quick-fixes) · [What each part does](#what-each-part-does) · [How to set it off](#how-to-set-it-off) · [Car list](#engine-profiles)
+[**Redline Manager for Windows**](https://github.com/ywsav/redline-suite/releases/download/v1.0.9/Redline-Manager-1.0.4.exe) · [**Download Redline 1.0.9 · Full install**](https://github.com/ywsav/redline-suite/releases/download/v1.0.9/Redline-1.0.9-FULL.zip) · [**Update from complete 1.0.8**](https://github.com/ywsav/redline-suite/releases/download/v1.0.9/Redline-1.0.9-UPDATE-from-1.0.8.zip) · [**Watch the showcase**](https://youtu.be/r12GhWq3ho4) · [**Join the Discord**](https://discord.gg/Pkmt8JjHfd) · [Install](#install) · [Quick fixes](#quick-fixes) · [What each part does](#what-each-part-does) · [How to set it off](#how-to-set-it-off) · [Car list](#engine-profiles)
 
 </div>
 
@@ -20,7 +20,7 @@ Engine sound, turbo, supercharger, exhaust pops, flames and downshifts for GTA V
 - **Annis Elegy (R34):** one engine sound from idle to full throttle, lift-off and downshifts, on every exhaust. It uses edited recordings by OFLU. It is not a verified stock RB26 recording.
 - **Volume controls:** one master level plus six more for engine and starts, player pops, turbo spool, supercharger, blow-off and flutter, and downshift blips. GTA's own audio is not affected.
 - **Exhaust glow and smoke** now follow the exhaust tips instead of floating behind the car. Each has its own switch. Both need **Exhaust flames** turned on.
-- **Redline Manager 1.0.2** installs, updates and repairs 1.0.9, keeps your settings and can reset the volume levels.
+- **Redline Manager 1.0.4** installs, updates and repairs 1.0.9, keeps your settings and can reset the volume levels. It now checks for updates when it opens.
 
 ## Engine Audio Rework, Part 1 (from 1.0.8)
 
@@ -118,7 +118,9 @@ The handbrake is **Space** on keyboard, or **A** / **Cross** on a controller. Po
 
 ## Install
 
-[**Download Redline Manager 1.0.2 for Windows x64**](https://github.com/ywsav/redline-suite/releases/download/v1.0.9/Redline-Manager-1.0.2.exe) (optional, unsigned, needs .NET Framework 4.8). It downloads Redline from this repository, checks every file, makes a backup first and keeps your settings. Install VISE separately. Managers 1.0.0 and 1.0.1 do not work with this version.
+[**Download Redline Manager 1.0.4 for Windows x64**](https://github.com/ywsav/redline-suite/releases/download/v1.0.9/Redline-Manager-1.0.4.exe) (optional, unsigned, needs .NET Framework 4.8). It downloads Redline from this repository, checks every file, makes a backup first and keeps your settings. Install VISE separately. Managers 1.0.0 and 1.0.1 do not work with this version.
+
+Manager 1.0.4 checks for updates when it opens. Older Managers cannot, so download 1.0.4 once by hand. When a new Manager is out, close the game, pick your build and click **Update & restart**. Keep the Manager in a normal folder on your PC, such as Downloads or Documents, so it can replace itself. Already on Redline 1.0.9? There is nothing to reinstall.
 
 ### Manual downloads
 

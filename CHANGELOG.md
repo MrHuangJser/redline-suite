@@ -1,3 +1,13 @@
+# Redline Manager 1.0.4 | Update check
+
+Manager only. Redline itself stays at 1.0.9.
+
+- Checks for a new release when it opens, with a manual check in the footer.
+- Update & restart downloads a new Manager, checks its signature and hash, then replaces only itself. It restores the old copy if the new one cannot start.
+- Continues into the normal Redline update for a selected build that is older and unmodified, with a backup first.
+- Help & logs can write a problem report for you to review and post. Logs are never uploaded.
+- Older Managers cannot update themselves. Download 1.0.4 once by hand.
+
 # Redline 1.0.9 | Elegy, mixer and exhaust heat
 
 - The Annis Elegy gets one modified OFLU R34 preset across all exhausts. Idle, acceleration, coast and downshift blips use the same bank. This is a tuned recording set, not a verified factory RB26 capture.
