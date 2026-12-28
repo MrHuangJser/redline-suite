@@ -1,4 +1,4 @@
-// Redline Automotive Overhaul 1.0.6 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
+// Redline Automotive Overhaul 1.0.8 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
 // Official author: ywsav. No reuploads, edits for release, or reuse in other mods without permission. See LICENSE.
 namespace inventory {
 #include "banks.inc"
@@ -32,7 +32,7 @@ void inspect(const wchar_t* ini){
     const auto scripts=plugins+L"\\..\\scripts\\";
     const auto engine=inspectBank(scripts+L"EngineToneAudio",EngineToneAudio);
     const auto pops=inspectBank(scripts+L"OverrunAudio",OverrunAudio);
-    unsigned issues=(engine!=5274?1u:0u)|(pops!=510?2u:0u);
+    unsigned issues=(engine!=5351?1u:0u)|(pops!=2246?2u:0u);
     auto check=[&](const std::wstring& file,const char* name){
         WIN32_FILE_ATTRIBUTE_DATA info{};
         if(!GetFileAttributesExW(file.c_str(),GetFileExInfoStandard,&info) ||
@@ -41,11 +41,24 @@ void inspect(const wchar_t* ini){
             logf(VISE_LOG_WARN,"Install check: missing or empty %s",name);
         }
     };
+    check(scripts+L"EngineToneAudio\\aventador_rst_run4.bin","aventador_rst_run4.bin");
+    check(scripts+L"EngineToneAudio\\carrera_rst_run4.bin","carrera_rst_run4.bin");
+    check(scripts+L"EngineToneAudio\\demon_rst_run4.bin","demon_rst_run4.bin");
+    check(scripts+L"EngineToneAudio\\demonb_rst_run4.bin","demonb_rst_run4.bin");
+    check(scripts+L"EngineToneAudio\\fk8_rst_run4.bin","fk8_rst_run4.bin");
+    check(scripts+L"EngineToneAudio\\g63_rst_run4.bin","g63_rst_run4.bin");
+    check(scripts+L"EngineToneAudio\\gt_rst_run4.bin","gt_rst_run4.bin");
+    check(scripts+L"EngineToneAudio\\huracan_rst_run4.bin","huracan_rst_run4.bin");
+    check(scripts+L"EngineToneAudio\\m6_rst_run4.bin","m6_rst_run4.bin");
+    check(scripts+L"EngineToneAudio\\rs3_rst_run4.bin","rs3_rst_run4.bin");
+    check(scripts+L"EngineToneAudio\\sf90_rst_run4.bin","sf90_rst_run4.bin");
+    check(scripts+L"EngineToneAudio\\zl1_rst_run4.bin","zl1_rst_run4.bin");
+    check(scripts+L"EngineToneAudio\\zl1_rst_run7.bin","zl1_rst_run7.bin");
     check(scripts+L"Redline.luau","Redline.luau");
     check(scripts+L"EngineTone.luau","EngineTone.luau");
     check(scripts+L"Overrun.luau","Overrun.luau");
     check(plugins+L"\\EngineToneMotion.asi","EngineToneMotion.asi");
-    logf(issues?VISE_LOG_WARN:VISE_LOG_INFO,"Install check: EngineTone %u/5274, Overrun %u/510 WAV paths%s",engine,pops,issues?". Check the complete base and update.":"");
+    logf(issues?VISE_LOG_WARN:VISE_LOG_INFO,"Install check: EngineTone %u/5351, Overrun %u/2246 WAV paths%s",engine,pops,issues?". Check the complete base and update.":"");
     code.store(8u|issues);
 }
 void report(){

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(RedlineSuite VERSION 1.0.7 LANGUAGES CXX)
+project(RedlineSuite VERSION 1.0.9 LANGUAGES CXX)
 
 set(VISE_SDK_INCLUDE_DIR "" CACHE PATH
     "Path to VISE sdk/include containing vise.h and vise.hpp")

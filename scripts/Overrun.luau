@@ -1,6 +1,6 @@
--- Redline Automotive Overhaul 1.0.7 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
+-- Redline Automotive Overhaul 1.0.9 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
 -- Official author: ywsav. No reuploads, edits for release, or reuse in other mods without permission. See LICENSE.txt.
--- Redline suite 1.0.7 only
+-- Redline suite 1.0.9 only
 -- Overrun 2.7 | 降档补油、偏时点火、排气回火与火焰 | 适配 VISE 0.9.7+，游戏版本 1.0.2.1
 -- 为车辆改装商店中的顶级排气即可触发专属引擎回火：收油、升/降档、断油限转以及收油降转时的零星回火。
 -- 引擎升级阶段决定回火强度，交通车辆遵循相同规则。保存此文件会在游戏内自动热重载。
@@ -20,12 +20,34 @@ local QUIET = 2.2                             -- 较小回火之后需保持安�
 local MIN_REVS = 0.55                         -- 低于此转速比例时收油不触发回火
 local PUNCH = { 0.55, 0.65, 0.80, 0.90, 1.0 } -- 回火强度：原厂、1/2/3/4 阶引擎
 local LAUNCH_POPS = true                      -- 停车拉手刹踩油门时触发弹射起步连续回火
+local mine={}
+mine.MAP="Street" -- 回火预设风格：Quiet（安静）、Street（街道）、Race（赛道）或 Show（展示）
+mine.MAPS={} -- 可选的按车型单独覆盖表，键名为 vise.log 中的大写车型 ID。
+mine.NITROUS=true -- 氮气音效跟随“排气低频咕噜声”，氮气火焰跟随“排气火焰”
+mine.TIP_FLASH=true
+mine.flow=false
+mine.lastNOS=0
+mine.nosCheck=0
+mine.nosAllowed=false
+mine.nosSound=true
+mine.nosTint={.23,.32,1}
+mine.colors={
+ [0x5760579B]={.22,.47,1}, [0xAC33F140]={.22,.91,1}, [0x1F7C6F61]={.16,1,.20},
+ [0x7DA6AC13]={1,.08,.44}, [0x9C6DDE50]={.56,1,.11}, [0x1B921E98]={1,.40,.63},
+ [0x4B04CC43]={.64,.22,1}, [0x8C94AD51]={1,.10,.03}, [0xB7A8AECB]={.45,.19,1},
+ [0xD680EFA0]={1,1,1}, [0xF8CCC62D]={1,.84,.06},
+}
+-- 可选扩展项，仅影响玩家火焰以及附近最响的玩家收油回火。
+mine.CUSTOM_FLAME_TINT = nil -- nil 保留游戏原色；自定义 RGB 示例：{1.0, 0.35, 0.12}
+mine.PLAYER_FLAME_SIZE = 1.0 -- 玩家火焰倍率（0.5 到 1.25），仍受自动性能降级限制
+mine.PARKED_ALARMS = false -- 触发停放车辆防盗警报（需开启交通车辆回火与收油回火，未验证版本默认关闭）
 local bigFlames=true
 local FLAMES = true
 local FLAME_SIZE = { 2, 3.5, 7, 10.5, 14 }    -- 大型火焰尺寸：原厂、1/2/3/4 阶引擎
 local FLAME_SHARE = { d = 0.20, m = 0.33, l = 1, r = 0.24 } -- 普通回火仅产生较小火焰
 local FLAMES_PER = { d = 1, m = 1, l = 2, r = 1 }
 local FLAME_COST_LIMIT = 0.12                 -- 若单次大型火焰使帧耗时增加超过 12%，自动缩小火焰尺寸
+local REV_BATTLES = false                     -- 可选驻车轰油对决（默认关闭，需开启交通车辆回火与收油回火）
 local TRAFFIC = true
 local TRAFFIC_RANGE = 280                     -- 可听到改装交通车辆回火的最远距离（米）
 local STREET_CARS = 0                         -- 未装顶级排气的运动型交通车触发回火的概率；0 = 仅限已改装车辆
@@ -671,21 +693,26 @@ local function findTips(car, scanAll)
 end
 -- Resolve once per fitted exhaust, on the player only. The bone supplies
 -- lateral position and height. Only correct rear outlets near the rear plane.
-local function rearOutlets(car, model, tips)
-    if not model or #tips==0 or not buffer then return end
+function mine.pipeBounds(model)
+    if not model or not buffer then return end
     local lo,hi=buffer.create(32),buffer.create(32)
     if not pcall(native.call, "MISC::GET_MODEL_DIMENSIONS", "u64,buf,buf->", model,lo,hi) then return end
-    local rear,width,bottom,roof
+    local rear,width,bottom,roof,front
     for _,stride in {4,8} do
         local a,b=buffer.readf32(lo,stride),buffer.readf32(hi,stride)
         local w=buffer.readf32(hi,0)-buffer.readf32(lo,0)
         local z0,z1=buffer.readf32(lo,2*stride),buffer.readf32(hi,2*stride)
         if a < -.7 and a > -6 and b > .5 and b < 6 and w > .4 and w < 4
             and z1-z0 > .5 and z1-z0 < 5 then
-            rear,width,bottom,roof=a,w,z0,z1
+            rear,width,bottom,roof,front=a,w,z0,z1,b
             break
         end
     end
+    return rear,width,bottom,roof,front
+end
+local function rearOutlets(car, model, tips)
+    if #tips==0 then return end
+    local rear,width,bottom,roof=mine.pipeBounds(model)
     if not rear then return end
     local offsets={}
     local left,right,lx,rx=nil,nil,-.03,.03
@@ -712,13 +739,23 @@ local function rearOutlets(car, model, tips)
     return offsets, rear
 end
 local sent, skipped, failed = 0,0,0
+-- Validate optional controls once. Never tint traffic, heat vapor or another particle.
+do
+    local function unit(v) return type(v)=="number" and v>=0 and v<=1 end
+    local c=mine.CUSTOM_FLAME_TINT
+    if type(c)~="table" or not unit(c[1]) or not unit(c[2]) or not unit(c[3]) then mine.CUSTOM_FLAME_TINT=nil end
+    if type(mine.PLAYER_FLAME_SIZE)~="number" or not (mine.PLAYER_FLAME_SIZE>=.5 and mine.PLAYER_FLAME_SIZE<=1.25) then mine.PLAYER_FLAME_SIZE=1 end
+end
 local function runQueue()
     for k = #queue, 1, -1 do
         local f = queue[k]
         if now >= f.at then
             table.remove(queue, k)
             if now - f.at < 0.2 and alive(f.car) then
+                if f.group=="nos" and (not mine.flow or f.car~=mine.car) then continue end
                 read("GRAPHICS::USE_PARTICLE_FX_ASSET", "u32->", FX_ASSET)
+                local tint=f.group~="traffic" and (mine.flow and mine.nosTint or mine.CUSTOM_FLAME_TINT or mine.fittedTint)
+                if tint then read("GRAPHICS::SET_PARTICLE_FX_NON_LOOPED_COLOUR","f32,f32,f32->",tint[1],tint[2],tint[3]) end
                 -- Both natives return a constant. Count calls, never claim visibility.
                 local p=f.offset
                 local ok
@@ -731,8 +768,28 @@ local function runQueue()
                         "u32,h,i32,v3,v3,f32,b,b,b,b,i32->b",
                         FX_FLAME, f.car, f.bone, 0, 0, 0, 0, 0, 0, f.scale, false, false, false, true, 0)
                 end
+                -- On a thrown particle call consume no more custom colour. Restore neutral.
+                if tint and not ok then read("GRAPHICS::SET_PARTICLE_FX_NON_LOOPED_COLOUR","f32,f32,f32->",1,1,1) end
                 if f.group~="traffic" then
                     if ok then sent+=1 else failed+=1 end
+                    if ok and mine.flow and mine.TIP_FLASH and f.car==mine.car and not mine.slow and mine.showTip and
+                        now>=(mine.flashAt or 0) and f.scale>=.3 then
+                        local x,y,z
+                        if f.port then
+                            x,y,z=read("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS","h,v3->v3",f.car,f.port.x,f.port.y,f.port.z)
+                        else
+                            x,y,z=read("ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE","h,i32->v3",f.car,f.bone)
+                        end
+                        if type(x)=="number" and type(y)=="number" and type(z)=="number" and
+                           math.abs(x)+math.abs(y)+math.abs(z)<200000 and (x~=0 or y~=0 or z~=0) then
+                            local red,green,blue=255,96,18
+                            if tint then red,green,blue=math.floor(255*tint[1]),math.floor(255*tint[2]),math.floor(255*tint[3]) end
+                            read("GRAPHICS::DRAW_LIGHT_WITH_RANGE","v3,i32,i32,i32,f32,f32->",x,y,z,red,green,blue,.65,math.min(1.9,f.scale)*gain)
+                            if mine.flashTick~=now then mine.flashTick,mine.flashCount=now,0 end
+                            mine.flashCount+=1
+                            if mine.flashCount>=2 or not (f.pair or mine.tips.bilateral) then mine.flashAt=now+.085 end
+                        end
+                    end
                 end
             elseif f.group~="traffic" then skipped+=1 end
         end
@@ -745,6 +802,7 @@ local function addFlames(car, tips, voice, stage, kind, variant, size, group, of
     -- Large bursts keep their existing two slots. Pair the player's smaller
     -- flashes only on confirmed left/right outlets. No extra pop audio.
     local limit = FLAMES_PER[kind] or 0
+    if group and group~="traffic" then size*=(mine.PLAYER_FLAME_SIZE or 1) end
     local smallPair = limit==1 and group~=nil and group~="traffic" and tips.bilateral==true
     local paired = #tips>=2 and (kind=="l" or smallPair)
     local count = 0
@@ -769,16 +827,21 @@ local function guard(dt)
         baseline = baseline and baseline + (dt - baseline) * 0.03 or dt
         return
     end
+    -- Exclude an isolated stall. Require repeated, sustained slowdowns.
+    if baseline and dt>math.max(.055,baseline*2.3) then
+        if now>=w.stop then watch=nil end
+        return
+    end
+    if baseline and dt>baseline*(1+FLAME_COST_LIMIT) then w.slow=(w.slow or 0)+1 end
     w.t += dt
     w.n += 1
     if now < w.stop then return end
     watch = nil
     if not baseline or w.n < 5 then return end
     local cost = (w.t / w.n) / baseline - 1
-    if cost > FLAME_COST_LIMIT then
+    if cost > FLAME_COST_LIMIT and (w.slow or 0)*2>=w.n then
         badBursts += 1
-        gain *= 0.65
-        if badBursts >= 4 then gain = 0 end
+        if badBursts>=2 then gain=math.max(.35,gain*.65) end
     else
         badBursts = 0
         gain = math.min(1, gain * 1.08)
@@ -790,42 +853,62 @@ local function guard(dt)
 end
 
 ---------------------------------------------------------------- sound
--- Everything goes through play_at: it opens a clip in under 1 ms. vise.audio.play stalled the game for 11 ms.
+-- All audible clips keep their positional play_at path.
 local voices, soundUntil = {}, 0
 local moveWorks = type(vise.audio.move) == "function"
+-- Share only a successful camera sample within this tick. Keep live listener updates.
+function mine.camera()
+    if mine.cameraAt~=now then
+        mine.cx,mine.cy,mine.cz=read(CAM_POS,"->v3")
+        if type(mine.cx)=="number" and type(mine.cy)=="number" and type(mine.cz)=="number" then mine.cameraAt=now end
+    end
+    return mine.cx,mine.cy,mine.cz
+end
 local function listen()
-    local cx, cy, cz = read(CAM_POS, "->v3")
+    local cx,cy,cz=mine.camera()
+    if mine.heardAt==now then return cx,cy,cz end
     local _, _, yaw = read(CAM_ROT, "i32->v3", 2)
     if type(cx) ~= "number" or type(cz) ~= "number" or type(yaw) ~= "number" then return nil end
-    pcall(vise.audio.listener, cx, cy, cz, yaw)
+    if pcall(vise.audio.listener,cx,cy,cz,yaw) then mine.heardAt=now end
     return cx, cy, cz
 end
-local warm, warmed, warmAt = {}, {}, 0
-local slowest = 0 -- slowest clip to open, for the log
-local function warmUp(banks, stage, voice)
-    for _, bank in banks do
-        for _, kind in { "s", "d", "m", "l", "r" } do
-            local id = voice .. "_" .. bank .. kind .. stage
-            if not warmed[id] and not ((kind == "s" or kind == "r") and bank ~= "p") and not (kind == "l" and stage < 2) then
-                warmed[id] = true
-                for v = 1, bank == "p" and 4 or 2 do table.insert(warm, id .. "_" .. v) end
-            end
+-- Silent calls to play_at took 46.58 ms on RDNA. Only open audible clips.
+local clipCost = {play=0}
+
+-- Resolve bones once per vehicle/part. Average their world positions,
+-- so camera rotation, suspension travel and asymmetric tips are respected.
+-- Player state declared with optional controls above.
+function mine.atBones(car,ids,x,y,z)
+    if not ids or not ids[1] or type(x)~="number" or type(y)~="number" or type(z)~="number" then return x,y,z end
+    local a,b,c,n=0,0,0,0
+    for i=1,math.min(ids.bilateral and 2 or 4,#ids) do
+        local u,v,w=read("ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE","h,i32->v3",car,ids[i])
+        if type(u)=="number" and type(v)=="number" and type(w)=="number"
+            and (u~=0 or v~=0 or w~=0) and (u-x)^2+(v-y)^2+(w-z)^2<100 then
+            a+=u b+=v c+=w n+=1
         end
     end
+    if n>0 then return a/n,b/n,c/n end
+    return x,y,z
 end
-local function warmStep()
-    if #warm == 0 or now < warmAt then return end
-    warmAt = now + 0.25
-    local t = vise.time.clock()
-    pcall(vise.audio.play_at, "OverrunAudio/" .. table.remove(warm) .. ".wav", 0, 0, -900, { near = 1, far = 2, volume = 0 })
-    slowest = math.max(slowest, (vise.time.clock() - t) * 1000)
-end
-local function playAt(file, car, kind, stage, x, y, z, near, far, volume, group)
+local function playAt(file, car, kind, stage, x, y, z, near, far, volume, group, tips, fallback)
+    if mine.masterMix==0 then return end
+    x,y,z=mine.atBones(car,tips,x,y,z)
+    local began=vise.time.clock()
     local ok, id = pcall(vise.audio.play_at, "OverrunAudio/" .. file .. ".wav", x, y, z,
-        { near = near, far = far, volume = math.min(4, volume) })
+        { near = near, far = far, volume = math.min(4, volume)*mine.masterMix })
+    if fallback and (not ok or not id) then
+        ok,id=pcall(vise.audio.play_at,"OverrunAudio/"..fallback..".wav",x,y,z,
+            {near=near, far=far, volume=math.min(4,volume)*mine.masterMix})
+    end
+    local took=(vise.time.clock()-began)*1000
+    if took>=4 and took>clipCost.play then
+        clipCost.path,clipCost.group,clipCost.when=file,group,now
+    end
+    clipCost.play=math.max(clipCost.play,took)
     if not ok or not id then return end
     local stop = now + (kind == "l" and LENGTH[stage + 1] or 0.85) + 0.8
-    table.insert(voices, { id = id, car = car, stop = stop, group = group or "traffic" })
+    table.insert(voices, { id = id, car = car, stop = stop, group = group or "traffic", tips=tips })
     soundUntil = math.max(soundUntil, stop)
     return id
 end
@@ -865,7 +948,9 @@ local function engineStep(e, stage, voice, rpm, speed, gas, dt, handbrake, linke
     end
     if onGas then e.sinceGas = 0 else e.sinceGas += dt end
     e.limiter = (onGas and share >= 0.95) and e.limiter + dt or math.max(0, e.limiter - dt * 3)
-    e.tail = math.max(0, e.tail - dt / OFF_GAS[voice][2])
+    -- Extend the existing off-throttle decay only. Never schedule a second pop stream.
+    local hold=e.afterfire and gas<.1 and speed>5 and share>.48 and e.heat>.14
+    e.tail = math.max(0, e.tail - dt / (OFF_GAS[voice][2]*(hold and 1.23 or 1)))
     local punch = PUNCH[stage + 1]
 
     -- Real cars stay quiet most of the time. Fuel has to build up in a hot pipe first, so every pop
@@ -965,7 +1050,8 @@ local function engineStep(e, stage, voice, rpm, speed, gas, dt, handbrake, linke
 end
 
 ---------------------------------------------------------------- your car
-local mine = { car = nil, stage = nil, checkAt = 0, lookAt = 0, engine = newEngine(6500), last = 0, tipsFor = nil, tips = {} }
+-- Keep the validated flame, tint and alarm settings on the original table.
+mine.checkAt,mine.lookAt,mine.engine,mine.last,mine.tips=0,0,newEngine(6500),0,{}
 local bursts, told = { s = 0, d = 0, m = 0, l = 0, r = 0 }, {}
 local rapidVoice -- the launch clip playing now
 local why = { lift = 0, upshift = 0, downshift = 0, limiter = 0, overrun = 0, launch = 0 }
@@ -981,6 +1067,918 @@ local function stopRapid()
     if rapidVoice then pcall(vise.audio.stop, rapidVoice) end
     rapidVoice = nil
 end
+-- One bounded crowd reaction per showcase, using the existing player exhaust sampler.
+do
+    local CROWD_REACTIONS = true
+    -- Use the same positive pool for a standout street build or an exotic.
+    -- Only read fitted parts on the existing half-second part check.
+    local premium={
+        ["0XC5DFEB180225A12A"]=true, -- vise-validate: model-hash tempesta
+        ["0XB6D4DCD1E5ACCBE0"]=true, -- vise-validate: model-hash vitello
+        ["0XF061C09618DF81F2"]=true, -- vise-validate: model-hash comet7
+        ["0XFC18EF4CCE88602D"]=true, -- vise-validate: model-hash italirsx
+        ["0X9132B1FA6B156C7C"]=true, -- vise-validate: model-hash emerus
+        ["0X53A3F4AE497E0C3B"]=true, -- vise-validate: model-hash furia
+        ["0XA7F6AF9F0637077C"]=true, -- vise-validate: model-hash cheetah2
+        ["0X96F79E5E3405B7E9"]=true, -- vise-validate: model-hash coquette4
+        ["0X541613F9417C82BA"]=true, -- vise-validate: model-hash infernus2
+        ["0XAB50F48174204E80"]=true, -- vise-validate: model-hash carbonizzare
+        ["0XA01897A6CC17886A"]=true, -- vise-validate: model-hash toros
+        ["0XD97CB42A0C5CC67D"]=true, -- vise-validate: model-hash paragon
+        ["0XDFEDAFE6AF0544CA"]=true, -- vise-validate: model-hash jubilee
+        ["0XE35F4C932B2E9C3F"]=true, -- vise-validate: model-hash windsor2
+    }
+    local known={}
+    for _,k in EXHAUST_MODEL do known[k]=true end
+    mine.exhaustCars=known
+    function mine.interest(key,stage,top,turbo)
+        if not key or not known[key] then return false end
+        return premium[key]==true or stage>=3 or (top and (stage>=2 or (stage>=1 and turbo)))
+    end
+    local POLICE_WARNINGS = true
+    local POLICE_ESCALATION = false -- Opt in to one star after ignoring a visible warning.
+    local waitUntil,officerUntil,nextProbe,nextSample,nextScan=0,0,0,0,0
+    local onset,action,heading,spin,last,noise=nil,nil,nil,0,-100,0
+    local priorTap,held=-100,false
+    local sampleAt,job,warning=-100,nil,nil
+    local recent,slot={},0
+    local verify=nil
+    local function checkReaction()
+        if not verify or now<verify.at then return end
+        local v=verify
+        verify=nil
+        if not alive(v.h) or not valid(v.me) then return end
+        local facing=read("PED::IS_PED_FACING_PED","h,h,f32->b",v.h,v.me,55)
+        local playing=v.dict and read("ENTITY::IS_ENTITY_PLAYING_ANIM","h,u32,u32,i32->b",v.h,v.dict,v.clip,1)
+        log("audience "..v.kind.." "..v.label.." facing="..tostring(facing).." playing="..tostring(playing))
+    end
+    local function finish()
+        if job and not job.chosen and job.i>0 then
+            log(string.format("audience %s checked=%d protected=%d moving=%d range=%d blocked=%d other=%d",
+                job.kind,job.i,job.protected,job.moving,job.range,job.blocked,
+                job.i-job.protected-job.moving-job.range-job.blocked))
+        end
+        if job and job.dict then read("STREAMING::REMOVE_ANIM_DICT","u32->",job.dict) end
+        job=nil
+    end
+    function mine.resetAudience()
+        finish()
+        onset,action,heading,spin,last,noise=nil,nil,nil,0,-100,0
+        verify=nil
+        priorTap,held,mine.popUntil=-100,false,nil
+        nextSample,sampleAt,warning=0,-100,nil
+    end
+    if vise.on_unload then
+        vise.on_unload(function(why) if why~="shutdown" then finish() end end)
+    end
+    local function safe(car)
+        if not buffer or not vise.memory or not vise.memory.read or myCar()~=car then return end
+        local me=read("PLAYER::PLAYER_PED_ID","->h")
+        if not valid(me) or read("PLAYER::GET_PLAYER_WANTED_LEVEL","h->i32",me)~=0
+            or read("VISE::_IS_MISSION_ACTIVE","->b")~=false
+            or read("ANIMSCENE::_IS_CUTSCENE_PLAYING","->b")~=false
+            or read("MISC::_GET_PAUSE_STATE_FLAGS","->i32")~=0
+            or read("STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS","->b")~=false
+            or read("CAMERA::IS_SCREEN_FADED_IN","->b")~=true
+            or read("VEHICLE::GET_IS_VEHICLE_ENGINE_RUNNING","h->b",car)~=true then return end
+        return me
+    end
+    local function nearby(me,kind)
+        local out=buffer.create(1024)
+        if not pcall(native.call,"PED::GET_PED_NEARBY_PEDS","h,buf,i32->",me,out,-1) then return end
+        local addr=buffer.readu32(out,0)+4294967296*buffer.readu32(out,4)
+        if addr<65536 or addr>=140737488351232 then return end
+        local head=vise.memory.read(addr,40)
+        if not head or buffer.len(head)<40 or buffer.readu32(head,16)~=16 then return end
+        local n=math.min(12,buffer.readu32(head,8))
+        if n==0 then return end
+        local list=vise.memory.read(addr+40,16*n)
+        if not list or buffer.len(list)<n*16 then return end
+        return {items=list,n=n,i=0,untilAt=now+1.1,kind=kind,protected=0,moving=0,range=0,blocked=0,
+            partner=read("PLAYER::_GET_PARTNER_PED","->h")}
+    end
+    local function eligible(h,me,car,officer)
+        if job and not officer then job.reason="protected" end
+        if h==me or not alive(h) or read("PED::IS_PED_HUMAN","h->b",h)~=true
+            or read("PED::IS_PED_A_PLAYER","h->b",h)~=false
+            or read("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",h)~=false
+            or read("ENTITY::_ENTITY_IS_IN_ANY_SCRIPTED_SCENE","h->b",h)~=false
+            or read("PED::IS_PED_ON_FOOT","h->b",h)~=true
+            or (not officer and job and h==job.partner)
+            or read("PED::IS_PED_USING_ANY_SCENARIO","h,b->b",h,false)~=false
+            or read("PED::IS_PED_DEAD_OR_DYING","h,b->b",h,true)~=false
+            or read("PED::IS_PED_FLEEING","h->b",h)~=false
+            or read("PED::IS_PED_RAGDOLL","h->b",h)~=false
+            or read("PED::IS_PED_IN_COMBAT","h,h->b",h,me)~=false
+            or read("PED::IS_PED_IN_MELEE_COMBAT","h->b",h)~=false
+            or read("PED::_IS_PED_A_COP","h->b",h)~=officer
+            or (not officer and read("WEAPON::IS_PED_ARMED","h,i32->b",h,7)~=false) then return end
+        -- Only relaxed ambient walkers can join a parked showcase. A ped finishing
+        -- our own turn may no longer be classified as still on the second check.
+        if job and not officer then job.reason="moving" end
+        if read("TASK::IS_PED_STILL","h->b",h)~=true then
+            if officer or not job or (job.kind~="rev" and job.kind~="burnout") then return end
+            local pace=read("ENTITY::GET_ENTITY_SPEED","h->f32",h)
+            if type(pace)~="number" or not (pace>=0 and pace<2.05) then return end
+            if not (job.target==h and job.label~="phone" and pace<.8)
+                and read("TASK::IS_PED_WALKING","h->b",h)~=true then return end
+        end
+        if job and not officer then job.reason="range" end
+        local x,y,z=read("ENTITY::GET_ENTITY_COORDS","h,b->v3",car,true)
+        local a,b,c=read("ENTITY::GET_ENTITY_COORDS","h,b->v3",h,true)
+        if type(a)~="number" or type(x)~="number" or type(b)~="number" or type(y)~="number"
+           or type(z)~="number" or type(c)~="number" or math.abs(c-z)>2.5 then return end
+        local d=(a-x)^2+(b-y)^2
+        if not (d>16 and d<324) then return end
+        if job and not officer then job.reason="blocked" end
+        if read("ENTITY::HAS_ENTITY_CLEAR_LOS_TO_ENTITY","h,h,b,b->b",h,car,false,true)~=true then return end
+        return x,y,z
+    end
+    local function play(h,me)
+        local p=buffer.create(512)
+        buffer.writeu32(p,8,job.dict) buffer.writeu32(p,12,job.clip)
+        buffer.writef32(p,20,1) buffer.writef32(p,24,1)
+        buffer.writef32(p,32,.25) buffer.writef32(p,36,.25)
+        buffer.writei32(p,40,job.ms) buffer.writef32(p,80,.25)
+        if pcall(native.call,"0xB818030E885E113A","h,buf->",h,p) then
+            verify={at=now+.32,h=h,me=me,dict=job.dict,clip=job.clip,label=job.label,kind=job.kind}
+            log("audience "..job.kind.." requested "..job.label)
+        else
+            log("audience animation request failed "..job.label)
+        end
+    end
+    local function warn(h,car)
+        officerUntil=now+45 -- Do not retry a failed notice on each loud event.
+        if not vise.gameui or not vise.gameui.notice then return end
+        local ok,id=pcall(vise.gameui.notice,"tip","","Police warning: ease off the throttle and move on.",nil,4)
+        if ok and type(id)=="number" and id>0 then
+            officerUntil=now+120
+            if POLICE_ESCALATION then warning={h=h,car=car,at=now,again=0} end
+            log("audience officer warning requested")
+            finish()
+        end
+    end
+    local function choose(h,me,car)
+        if h==me or not alive(h) then return end
+        local cop=read("PED::_IS_PED_A_COP","h->b",h)
+        if cop==nil then return end
+        if cop then
+            -- Never give a cop a task or change a pursuit. Only a nearby witness counts.
+            if POLICE_WARNINGS and noise>=4 and now>=officerUntil and eligible(h,me,car,true) then
+                warn(h,car)
+            end
+            return
+        end
+        if not CROWD_REACTIONS or now<waitUntil then return end
+        for _,r in recent do if r.h==h and now<r.untilAt then return end end
+        local x,y,z=eligible(h,me,car,false)
+        if not x then job[job.reason]+=1 return end
+        local phone=read("MOBILE::_IS_PED_MOBILE_PHONE_ACTIVE","h->b",h)
+        if phone==nil or (phone and read("MOBILE::_CAN_PED_USE_PHONE_CAMERA","h->b",h)~=true) then return end
+        job.chosen=true
+        slot=slot%12+1 recent[slot]={h=h,untilAt=now+85}
+        waitUntil=now+14
+        -- Never advance the audio RNG. A phone must already be out.
+        local pick=(math.floor(now*173)+slot*41)%100
+        local moving=job.kind=="drift" or job.kind=="donut"
+        if not phone then
+            read("TASK::TASK_TURN_PED_TO_FACE_COORD","h,v3,i32->",h,x,y,z,moving and 450 or 825)
+            verify={at=now+(moving and .38 or .76),h=h,me=me,label="turn",kind=job.kind}
+        end
+        if phone then
+            job.dict,job.clip,job.ms,job.label=0x0416454D,0xE7F30637,2750,"phone"
+        elseif noise>=4 and pick<36 then
+            job.dict,job.clip,job.ms,job.label=0x1FAB9236,0xCC09DBB8,2200,"disapproval"
+        elseif noise>=4 then finish() return
+        elseif pick>=(job.kind=="rev" and 89 or 78) then
+            job.dict,job.clip,job.ms,job.label=0x0E825C28,0x45B526D4,2100,"jump"
+        elseif pick>=(job.kind=="rev" and (mine.standout and 14 or 36) or (mine.standout and 8 or 22)) then
+            job.dict,job.clip,job.ms,job.label=0x8D371CC9,pick%2==1 and 0xCF0AD4DD or 0x3CC8AF2F,1650,"cheer"
+        else finish() return end
+        if read("STREAMING::DOES_ANIM_DICT_EXIST","u32->b",job.dict)~=true then log("audience missing dictionary "..job.label) job.dict=nil finish() return end
+        read("STREAMING::REQUEST_ANIM_DICT","u32->",job.dict)
+        job.target=h job.start=now+(phone and .12 or moving and .5 or .89) job.untilAt=job.start+.75
+    end
+    local function classify(car,speed)
+        local burning=speed<11 and read("VEHICLE::IS_VEHICLE_IN_BURNOUT","h->b",car)==true
+        if burning then
+            -- A spinning burnout may develop into a donut below.
+            if speed<2 then heading,spin=nil,0 return "burnout" end
+        elseif speed<=2 then heading,spin=nil,0 return "rev" end
+        local vx,vy,vz=read("ENTITY::GET_ENTITY_SPEED_VECTOR","h,b->v3",car,true)
+        if type(vx)~="number" or type(vy)~="number" or type(vz)~="number" or not
+            (math.abs(vz)<2.8 and math.abs(vx)>math.max(1.85,.33*speed) and vy>-.5 and
+             vx*vx+vy*vy<1.45*speed*speed and vx*vx+vy*vy>.60*speed*speed) then
+            heading,spin=nil,0
+            return burning and "burnout" or nil
+        end
+        local h=read("ENTITY::GET_ENTITY_HEADING","h->f32",car)
+        if type(h)~="number" or not (h>=-360 and h<=360) then heading,spin=nil,0 return end
+        if heading then
+            local d=(h-heading+180)%360-180
+            if math.abs(d)>65 or math.abs(d)<2.5 or d*spin<0 then spin=0
+            else spin=math.clamp(spin+d,-360,360) end
+        end
+        heading=h
+        if speed<14 and math.abs(spin)>=105 then return "donut" end
+        if burning then return "burnout" end
+        if speed>=4.5 and math.abs(spin)>=12 then return "drift" end
+    end
+    local function sample(car,rpm,speed,gas)
+        if now-last>12 then noise,warning=0,nil end
+        if warning and (now-warning.at>18 or now-last>4 or car~=warning.car) then warning=nil end
+        -- A real player pop can land after the pedal comes up. Consume it once.
+        local popped=mine.popUntil and now<=mine.popUntil and speed>=0 and speed<=2
+        mine.popUntil=nil
+        local revving=speed>=0 and speed<22 and gas>.48 and rpm>math.max(2450,mine.engine.red*.43)
+        local tap=revving and speed<=2 and not held
+        local double=tap and now-priorTap<=1.35 and now-priorTap>=.24
+        if tap then priorTap=now elseif speed>2 then priorTap=-100 end
+        held=revving
+        if not (revving or popped) then
+            heading,spin,onset,action=nil,0,nil,nil
+            return
+        end
+        if now-sampleAt>.33 then heading,spin,onset,action=nil,0,nil,nil end
+        sampleAt=now
+        local kind=classify(car,speed)
+        if not kind then onset,action=nil,nil return end
+        if kind~=action then
+            if not (kind=="donut" and action=="drift") then onset=now end
+            action=kind
+        end
+        if now-last<2.1 or (not popped and not double and now-onset<(kind=="rev" and .38 or .54)) then return end
+        noise=math.min(6,noise+1) last=now
+        if warning then
+            local me=safe(car)
+            if not me or not eligible(warning.h,me,car,true) then warning=nil return end
+            warning.again+=1
+            if now-warning.at>=7 and warning.again>=3 then
+                warning=nil
+                if POLICE_ESCALATION and read("PLAYER::GET_PLAYER_WANTED_LEVEL","h->i32",me)==0 then
+                    if pcall(native.call,"PLAYER::SET_PLAYER_WANTED_LEVEL","h,i32->",me,1) then
+                        log("audience requested one star after ignored warning")
+                    end
+                end
+            end
+            return
+        end
+        if job or now<nextScan or ((not CROWD_REACTIONS or now<waitUntil) and
+            (not POLICE_WARNINGS or now<officerUntil or noise<4)) then return end
+        nextScan=now+4
+        local me=safe(car)
+        if not me then noise,last=0,-100 return end
+        job=nearby(me,kind)
+        if job then log("audience scan "..(popped and "pop" or double and "blips" or kind).." candidates="..job.n) end
+    end
+    local function update(car,rpm,speed,gas)
+        if now>=nextSample then
+            nextSample=now+.15
+            sample(car,rpm,speed,gas)
+        end
+        if not job or now<nextProbe then return end
+        nextProbe=now+.05
+        if now>job.untilAt or speed>=22 then
+            if job.target then log("audience timed out "..job.label) end
+            finish() return
+        end
+        if job.target and now<job.start then return end
+        if not job.target and job.i>=job.n then finish() return end
+        local me=safe(car)
+        if not me then mine.resetAudience() return end
+        if job.target then
+            local h=job.target
+            if read("STREAMING::HAS_ANIM_DICT_LOADED","u32->b",job.dict)~=true then return end
+            if eligible(h,me,car,false) and (job.label~="phone" or
+                (read("MOBILE::_IS_PED_MOBILE_PHONE_ACTIVE","h->b",h)==true and
+                 read("MOBILE::_CAN_PED_USE_PHONE_CAMERA","h->b",h)==true)) then play(h,me)
+            else log("audience recheck skipped "..job.label.." "..tostring(job.reason)) end
+            finish() return
+        end
+        local h=buffer.readstring(job.items,16*job.i,16)
+        job.i+=1
+        choose(h,me,car)
+    end
+    function mine.audience(car,rpm,speed,gas,dt)
+        if not (CROWD_REACTIONS or POLICE_WARNINGS) or not (mine.stage or mine.standout) then return end
+        if dt>=.055 and dt<=.11 and speed<22 then
+            if job and now>job.untilAt then finish() end
+            return
+        end
+        if dt>.11 or speed>=22 then
+            if job or onset or warning or noise>0 then mine.resetAudience() end
+            return
+        end
+        if verify then checkReaction() end
+        if not job and now<nextSample then return end
+        if not job and not onset and not mine.popUntil and not held and noise==0 and not heading and (speed>=22 or gas<=.48 or rpm<2450) then return end
+        if not pcall(update,car,rpm,speed,gas) then
+            mine.resetAudience() nextSample=now+90 log("audience paused after script error")
+        end
+    end
+end
+
+-- Private heat pilot. Per-frame tip lights and short, tracked wisps.
+-- Both effects follow the suite's Exhaust flames setting and its cost guard.
+do
+local HOT_TIPS, HEAT_SMOKE = true, true
+mine.popMix,mine.masterMix=1,1
+mine.heatEnabled = HOT_TIPS or HEAT_SMOKE
+local hot = {}
+local ports={{},{}}
+-- Litres (or family estimate), visual RPM reference, boost, retention, body exhaust grades, fallback flag.
+local route={
+    ["0X81C17FD1616D25F4"]={1.4,5984,1,0.934,{[0xEC02A235]=3,[0xA92DB504]=4,[0x5778F91C]=4},false}, -- vise-validate: model-hash akane
+    ["0X96CED66C211414ED"]={3.5,6155,1,1.031,{},false}, -- vise-validate: model-hash aleutian
+    ["0XF6A2671DB763F034"]={2.5,7010,0,0.985,{[0x69EBB7F4]=3,[0x3C265B8A]=3,[0x53EC88C2]=4},false}, -- vise-validate: model-hash allander
+    ["0X303FCE14BF767611"]={1.1,12995,0,0.761,{[0x51718FFA]=3,[0xA3BC348E]=3,[0x917E9013]=4},false}, -- vise-validate: model-hash alvinov1
+    ["0XDA58F0E6EFC40711"]={3,6725,1,1.008,{[0xE04C68F4]=3,[0xD8A07405]=3,[0x2B8B99DA]=4},false}, -- vise-validate: model-hash animus
+    ["0X64C00B97DCD65192"]={3.5,6500,0,1.031,{},true}, -- vise-validate: model-hash aphid
+    ["0X6CA96923A869BA29"]={4.6,6155,0,1.082,{[0xFEFB8404]=3,[0x6391CD2F]=4},false}, -- vise-validate: model-hash arcturus
+    ["0X3E06C57806FDECD2"]={3,6269,0,1.008,{[0x2D801946]=3,[0x66B58BB0]=4},false}, -- vise-validate: model-hash asterope2
+    ["0X233129AD7F008CCF"]={2.9,7409,1,1.003,{[0xD4FFFC15]=3,[0x43CBD763]=3,[0x5619FBFF]=4},false}, -- vise-validate: model-hash astron
+    ["0X94A0AD092C470C9D"]={1,8200,0,0.756,{},true}, -- vise-validate: model-hash avarus
+    ["0XAC66DA55BED1EB5F"]={5,6668,2,1.1,{[0xFE26AD38]=3,[0xFA2F2799]=3,[0xED1E0D77]=4},false}, -- vise-validate: model-hash baller2
+    ["0X40992EE4E6B8203D"]={4.4,5642,1,1.072,{[0x39D8CBC9]=3,[0xD80805ED]=3,[0x6DFCB0B8]=4},false}, -- vise-validate: model-hash baller8
+    ["0XAE4C6DB4025AB2FE"]={1.6,4275,0,0.944,{},false}, -- vise-validate: model-hash bandito
+    ["0X4892BE1F9E76DE37"]={8.4,7455,0,1.23,{[0x5D4A0421]=3,[0x9353FBB8]=3,[0x2D0DAF2D]=4},false}, -- vise-validate: model-hash banshee
+    ["0XE1548070616D0EAA"]={1.6,4275,0,0.944,{},false}, -- vise-validate: model-hash bfinjection4
+    ["0X81BDC927EE9C8D03"]={5.9,3350,1,1.141,{[0xB859A634]=3,[0xFDBDB0FF]=3,[0x4D5DD03E]=3,[0x5F697455]=4,[0x2C6A0D8B]=4},false}, -- vise-validate: model-hash bison
+    ["0X090032E09079F6FE"]={5.7,6241,0,1.132,{[0xAEAB19BB]=3,[0x8439C4D9]=3,[0x31B49FD0]=3,[0x7751AB09]=3,[0x8252C247]=4},false}, -- vise-validate: model-hash bison1800
+    ["0X8F3AF4A6D6096AE5"]={6.7,3350,1,1.178,{[0xD452D12A]=3,[0x576457C3]=3,[0x37FE98F8]=3,[0xA8C6FA13]=3,[0xAD3B0967]=4},false}, -- vise-validate: model-hash bison3800
+    ["0X6034E585C058FD02"]={5.9,3350,1,1.141,{},false}, -- vise-validate: model-hash bison4
+    ["0X9F29DF31FB88898F"]={5.9,4617,0,1.141,{[0xCB31271A]=3,[0x77497F48]=3,[0x82659580]=3,[0x55873A74]=3,[0x71F4F34F]=4},false}, -- vise-validate: model-hash bison900
+    ["0XF72D33977C9E3BBB"]={0.7,9576,0,0.742,{[0x2EE0FF64]=3,[0x6F778090]=3,[0x6638EE13]=4},false}, -- vise-validate: model-hash blazer4
+    ["0X2C2AED8CDC208C27"]={1.5,6839,0,0.939,{[0xA205D912]=3,[0xD2803DE6]=3,[0xA385D9AE]=4},false}, -- vise-validate: model-hash blista2
+    ["0X5003005B5D442414"]={7.4,4788,0,1.21,{[0x31B6992A]=3,[0x184E6652]=3,[0x5E9372DB]=3,[0x5C44E896]=3,[0x0146329A]=4},false}, -- vise-validate: model-hash bobcatxl
+    ["0XF2AE22B4FF884488"]={2.7,6611,0,0.994,{[0x8E010D93]=3,[0x1AA5D771]=4,[0xA96BC468]=4},false}, -- vise-validate: model-hash bogan
+    ["0X5E9E7A5F19DC7A1A"]={7,5642,0,1.192,{[0xEDFF3906]=3,[0x28732DED]=3,[0x25A4A9A4]=3,[0x5362051E]=3,[0x0025DEA7]=4},false}, -- vise-validate: model-hash buccaneer
+    ["0X4A107770FE63D53A"]={5.7,5215,0,1.132,{[0x359FF03F]=3,[0xBFFD8C5C]=3,[0xDD534707]=4},false}, -- vise-validate: model-hash buffalo
+    ["0X006FB8715D528CAE"]={6.4,6155,0,1.164,{[0xBDBABCBD]=3,[0xB7DCB88D]=4},false}, -- vise-validate: model-hash buffalo6
+    ["0X6D2E53BDC0867BE1"]={5.7,5044,0,1.132,{},false}, -- vise-validate: model-hash burrito
+    ["0X72FF33CB56CBAFCB"]={3.5,6383,1,1.031,{[0xDEF7BA65]=3,[0xB51766A5]=3,[0x24E74617]=4,[0x466887FD]=4,[0x875109D1]=4},false}, -- vise-validate: model-hash caracara4x4
+    ["0XAB50F48174204E80"]={4.3,8550,0,1.068,{[0x1366CCEC]=3,[0xF107A16A]=3,[0xE79D8E96]=4},false}, -- vise-validate: model-hash carbonizzare
+    ["0X736D06980A834213"]={1,12995,0,0.756,{[0x29D08FED]=3,[0x60B47DB8]=3,[0xDE89F961]=4},false}, -- vise-validate: model-hash carbonrs
+    ["0XE10EC77986103679"]={6.2,6326,0,1.155,{[0xF30CD728]=3,[0x3068D0FF]=3,[0x2E29CEC1]=4},false}, -- vise-validate: model-hash cavalcade3
+    ["0X08B52B6B0C6D8F2C"]={3.5,6953,0,1.031,{[0xC3C41111]=3,[0xF3887B25]=4},false}, -- vise-validate: model-hash chavosxs
+    ["0XA7F6AF9F0637077C"]={5,7409,0,1.1,{[0x0A88A01B]=3,[0x63B45061]=3,[0x0BFF9FA1]=4},false}, -- vise-validate: model-hash cheetah2
+    ["0X6B51DDE796318472"]={7,4531,0,1.192,{[0x031A6654]=3,[0x384850AF]=4},false}, -- vise-validate: model-hash chino
+    ["0X0664E3ECEF2012C2"]={1,8200,0,0.756,{},true}, -- vise-validate: model-hash cliffhanger
+    ["0XF061C09618DF81F2"]={4,9000,0,1.054,{[0xCD4DC89F]=3,[0xF2618D5E]=3,[0x4B78B8B3]=4},false}, -- vise-validate: model-hash comet7
+    ["0XD13C87879EDBAE35"]={3.2,6725,0,1.017,{[0x1D447A70]=3,[0x3EA93C11]=3,[0x15090429]=4},false}, -- vise-validate: model-hash cometretro
+    ["0XDEAC79748CD8CB2C"]={5.7,5728,0,1.132,{[0x400A8411]=3,[0x5258A8AD]=3,[0x61A74732]=3,[0x727E68E0]=3,[0x35B07019]=4},false}, -- vise-validate: model-hash contender
+    ["0XEAAF21F38026627D"]={6.2,7010,0,1.155,{[0x306FE740]=3,[0x87AA94B0]=3,[0x974133DD]=4},false}, -- vise-validate: model-hash coquette
+    ["0XD71B36A1BD18A62C"]={5.2,5984,0,1.109,{[0xC3B838DD]=3,[0x98E8E333]=3,[0xB04692F2]=3,[0xC28C377D]=3,[0x9D156C90]=4},false}, -- vise-validate: model-hash coquette2
+    ["0X96F79E5E3405B7E9"]={6.2,6155,0,1.155,{[0x36E47B47]=3,[0x357E30D2]=4},false}, -- vise-validate: model-hash coquette4
+    ["0XAEBBE86DFF3FAC68"]={4.2,5016,0,1.063,{[0x5FB6099E]=3,[0xB6BCB656]=4,[0x1555F4DF]=4},false}, -- vise-validate: model-hash crawler
+    ["0X321B763D05866BAD"]={3,7295,1,1.008,{[0x8338A1AF]=3,[0x376A0877]=3,[0xB47B81B0]=4},false}, -- vise-validate: model-hash cypher
+    ["0XB9B9435DF4F32CE5"]={3.8,6155,0,1.045,{},false}, -- vise-validate: model-hash declasse500
+    ["0XE0E74980BEB45423"]={6.4,4275,0,1.164,{[0x5E9CA59A]=3,[0xC8FB7A5A]=4},false}, -- vise-validate: model-hash devanity
+    ["0XA6476A758597B199"]={6.6,5130,0,1.174,{[0x4CFE5338]=3,[0x67A1887E]=3,[0xA20EFC30]=3,[0xC928CA63]=3,[0xEC191043]=4},false}, -- vise-validate: model-hash deviant
+    ["0X01A1AE9AB2380F78"]={5,7609,0,1.1,{[0x13474892]=3,[0xEF208045]=3,[0x373A98FA]=3,[0x680D7A9F]=3,[0x53AE51E1]=4},false}, -- vise-validate: model-hash dominator
+    ["0XC9B18CF6B7CCF553"]={5.4,7010,0,1.118,{[0x8F978932]=3,[0xD91B1B50]=3,[0x7E0A028F]=3,[0xD73D34F4]=3,[0xCC6F1F58]=4},false}, -- vise-validate: model-hash dominator7
+    ["0X72D7BF7ED381CA0C"]={5,6839,0,1.1,{[0x66D9D9B5]=3,[0x2B9E09E1]=3,[0x78C1A42B]=4,[0xBB9829D7]=4},false}, -- vise-validate: model-hash dominator9
+    ["0X10B562DEC1E138AA"]={4.7,4788,0,1.086,{[0xC88CAC7A]=3,[0xA04E5BFE]=3,[0x4CD5C4DE]=3,[0xB14531BC]=3,[0x3FAE4E9C]=3,[0x246818F0]=3,[0xAC1FF3A9]=4,[0x4D60EA01]=4,[0x1101F220]=4},false}, -- vise-validate: model-hash dominatorbuggy
+    ["0X5C47104599AA0B25"]={4.7,5386,0,1.086,{[0x56EDFF70]=3,[0x45445C1D]=3,[0x96FF8C0D]=3,[0xFD55D8B8]=3,[0xEE793AFF]=4},false}, -- vise-validate: model-hash dominatorclassic
+    ["0X109C27150483CB0F"]={5.9,4617,0,1.141,{[0xC0A54C51]=3,[0x9DFF8706]=4},false}, -- vise-validate: model-hash dorado
+    ["0XBBE573F0B7DA49A8"]={1,8200,0,0.756,{},true}, -- vise-validate: model-hash double
+    ["0X23C17EE8ED35894A"]={2.9,7523,1,1.003,{[0xE119469D]=3,[0x21CF4808]=3,[0x9FC8C311]=4},false}, -- vise-validate: model-hash drafter
+    ["0X2E0B7176D1978A5C"]={4,6839,1,1.054,{[0xC0B88D8C]=3,[0x4DD6A586]=3,[0xE7A2655B]=4},false}, -- vise-validate: model-hash dubsta
+    ["0XD3A19CECE719C563"]={2.6,8093,1,0.99,{[0xBE21DA9C]=3,[0xA2B823CD]=3,[0x11B61978]=4},false}, -- vise-validate: model-hash elegy
+    ["0X9132B1FA6B156C7C"]={4,8635,1,1.054,{[0x2D8AA6DA]=3,[0xDB918529]=3,[0x32F73513]=4},false}, -- vise-validate: model-hash emerus
+    ["0X8DB3B5E206EACA67"]={4.1,4275,0,1.059,{[0x7D7623E2]=3,[0x6EE186B9]=4},false}, -- vise-validate: model-hash emperor
+    ["0XC63881012176A9D4"]={1,8200,0,0.756,{},true}, -- vise-validate: model-hash enduro
+    ["0X87B6C9B709DD0B2F"]={1,8200,0,0.756,{},true}, -- vise-validate: model-hash esskey
+    ["0XC7F646CD87F9A2F4"]={1.2,8550,0,0.765,{[0x76B018D6]=3,[0xD32251B9]=3,[0x1705A513]=4},false}, -- vise-validate: model-hash fcr
+    ["0X096412BE222F408B"]={3,6497,1,1.008,{[0xE3C4A59C]=3,[0xADC11885]=3,[0xF8B1AE65]=4},false}, -- vise-validate: model-hash feroci
+    ["0XD8AD81C94214C243"]={3.5,6155,0,1.031,{[0x5B52408D]=1,[0x535F9F88]=2,[0xA88C59EC]=4},false}, -- vise-validate: model-hash fr36
+    ["0X53A3F4AE497E0C3B"]={3.5,6500,0,1.031,{},true}, -- vise-validate: model-hash furia
+    ["0X4C4015FEB328AF2C"]={1.6,8379,0,0.944,{[0xCA817DD4]=3,[0x89A5741D]=3,[0xFFF1EEF1]=4},false}, -- vise-validate: model-hash futo
+    ["0X65A46D35B8A9CFAD"]={5.8,6070,0,1.137,{[0x3A2C5E4F]=3,[0xD6B81768]=3,[0xE4CEB395]=3,[0x9BE721C3]=3,[0x4CBA0316]=3,[0xC187ECB0]=3,[0x960395A8]=3,[0xE73E3820]=3,[0x3F1FE7E2]=4,[0xD888195C]=4},false}, -- vise-validate: model-hash ganado
+    ["0X1E4C5B339626C217"]={6.2,6500,2,1.155,{[0x82409184]=3,[0xE6345A8E]=3,[0x13A1ACA5]=3,[0xFDCA80F7]=3,[0x24C64F26]=4},false}, -- vise-validate: model-hash gauntlet4
+    ["0X89A0FB6C8537830E"]={7.2,5130,0,1.201,{[0x468749DC]=3,[0x50F9DFA9]=3,[0x7E8BBACC]=3,[0x9349E448]=3,[0x6CCB9738]=4},false}, -- vise-validate: model-hash gauntlet5
+    ["0X1226EFAFEE3CCE80"]={5.3,5301,0,1.114,{[0xDA76484B]=3,[0xB5B47EC8]=4},false}, -- vise-validate: model-hash granger
+    ["0XEAA63C6E490A96D5"]={6.2,5386,0,1.155,{[0xCCD4D9B2]=3,[0xA72E033D]=3,[0xC0F0200E]=4},false}, -- vise-validate: model-hash granger3600lx
+    ["0X879E06ECBD2569E2"]={6.4,6925,0,1.164,{},false}, -- vise-validate: model-hash gresleyxt
+    ["0X1A57DBC37E9F7092"]={1.4,6326,1,0.934,{[0x447C89D8]=3,[0xF8B9712B]=4,[0x27474F6E]=4},false}, -- vise-validate: model-hash greta
+    ["0XD9B8ECE077B55D68"]={3.3,4902,0,1.022,{[0xE99871FE]=3,[0x946EC7AC]=4},false}, -- vise-validate: model-hash grouse
+    ["0X45F41128D3E3CCE2"]={2.5,7523,1,0.985,{[0xB613C3D8]=3,[0x34CEB1BC]=3,[0x50E6F638]=4},false}, -- vise-validate: model-hash growler
+    ["0XA3BA78A119B73731"]={6.7,3350,1,1.178,{},false}, -- vise-validate: model-hash guardiantx2
+    ["0XFDF0D712CD97F52C"]={4.2,4332,0,1.063,{[0x266C5A1A]=3,[0x2A216184]=4},false}, -- vise-validate: model-hash hellion
+    ["0XD15B07BA93B816BD"]={4.2,4018,0,1.063,{[0xDB976875]=3,[0x06AE3DB6]=3,[0xCE364C93]=3,[0xCCBF4AFD]=4,[0xFF78AF03]=4},false}, -- vise-validate: model-hash hermes
+    ["0X2F81C06CC0A606B0"]={3.6,4018,0,1.036,{[0xA1CCC29E]=3,[0xEE385B84]=3,[0xFAA5745E]=3,[0xB5BE6A91]=3,[0xA0925EBC]=3,[0x976B2DEB]=4,[0x56ECCB6A]=4},false}, -- vise-validate: model-hash hustler
+    ["0XA8F68CE7E46E0D83"]={5.7,5130,0,1.132,{[0x3860B28B]=3,[0x2B9E9907]=3,[0x63B88A9A]=3,[0x94A16C6B]=3,[0xD399EA0F]=4},false}, -- vise-validate: model-hash impaler5
+    ["0X263BED25BE0A4AFA"]={5,4873,0,1.1,{[0x5AAF9803]=3,[0x7228CA5D]=4},false}, -- vise-validate: model-hash impaler6
+    ["0X541613F9417C82BA"]={5.7,7865,0,1.132,{[0xE3527878]=3,[0x118152F1]=3,[0x5E9EEE0F]=4},false}, -- vise-validate: model-hash infernus2
+    ["0XF859BABFBA9680C7"]={4.5,6412,0,1.077,{[0x5D589B43]=3,[0x89F6720A]=3,[0x6E99BB51]=4},false}, -- vise-validate: model-hash intruder
+    ["0XFC18EF4CCE88602D"]={4,7523,1,1.054,{[0x428AF46A]=3,[0x21673437]=3,[0x3E5C6F51]=4},false}, -- vise-validate: model-hash italirsx
+    ["0XDFEDAFE6AF0544CA"]={6.75,5073,1,1.18,{[0x1087B4F3]=3,[0x2B066378]=3,[0x85B79781]=4},false}, -- vise-validate: model-hash jubilee
+    ["0X910B1F8191B0BE04"]={5,7352,2,1.1,{[0xA5C11E66]=3,[0x46F2524A]=3,[0x5D677F34]=4},false}, -- vise-validate: model-hash jugular
+    ["0X42DC813EB4C33611"]={3.6,7067,0,1.036,{[0xE821D57A]=3,[0x869C1270]=3,[0x69D9D8EC]=3,[0x4F97A468]=4,[0xE9491739]=4},false}, -- vise-validate: model-hash kamacho
+    ["0X0969E976D376E60B"]={3.5,5699,1,1.031,{[0x520877B6]=3,[0x74EEBC4A]=3,[0x6E38AC9E]=4},false}, -- vise-validate: model-hash landstalker2
+    ["0XEBFC100021CE01E2"]={3.8,5130,0,1.045,{[0x0C8E03E9]=3,[0xC7AA7903]=4},false}, -- vise-validate: model-hash lasso
+    ["0X3E6C5CF47EB6609D"]={1,8200,0,0.756,{},true}, -- vise-validate: model-hash lectro
+    ["0XE72C86983FEF4C16"]={3.5,6155,0,1.031,{[0x9F077CA9]=3,[0xDE0B7CEC]=3,[0xB26FA5B5]=4},false}, -- vise-validate: model-hash lowline
+    ["0X7BC49229355A3150"]={4.7,6497,0,1.086,{[0xEBD83D67]=3,[0x3C9D5EF0]=3,[0x2CB5BF25]=3,[0x755B506F]=4},false}, -- vise-validate: model-hash mambagt
+    ["0X3FF96578A9E94CCE"]={7,4873,0,1.192,{[0x86C8E5FD]=3,[0x2B352EFF]=4},false}, -- vise-validate: model-hash manana
+    ["0X502184DCCEADEC47"]={0.45,11285,0,0.731,{[0x2FA1E535]=3,[0xC70193F6]=3,[0xA38CA005]=4},false}, -- vise-validate: model-hash manchez
+    ["0XD955DFF62D34D472"]={3.6,6155,0,1.036,{},false}, -- vise-validate: model-hash meritlx
+    ["0XBFB1B6CF400D352A"]={3.6,5813,0,1.036,{[0x5C66A336]=3,[0xA7A639B8]=4},false}, -- vise-validate: model-hash mesa
+    ["0XAFB9906D03F76A66"]={3.6,6725,0,1.036,{},false}, -- vise-validate: model-hash minivan
+    ["0XAB8A9425D879B1C4"]={3.5,7295,1,1.031,{[0xE54FCD92]=3,[0xE656D30C]=3,[0xC9CC19F7]=4},false}, -- vise-validate: model-hash montagne
+    ["0XF8725D4D916C3935"]={4.6,5471,0,1.082,{[0x79F1ACBF]=3,[0x50C6DA6A]=3,[0x252D0337]=3,[0x676B08D2]=3,[0x591DEC38]=4},false}, -- vise-validate: model-hash montagnepu
+    ["0XA50F1E0137DD851F"]={4,5927,0,1.054,{[0xA5CA20EF]=3,[0x977A8450]=4},false}, -- vise-validate: model-hash montagnexl
+    ["0X071F190F26C024CC"]={7.4,3932,0,1.21,{},false}, -- vise-validate: model-hash moocher
+    ["0XA31EFFE428B7274C"]={1,8200,0,0.756,{},true}, -- vise-validate: model-hash nightblade2
+    ["0XA4E829B7E368EF47"]={3.5,6500,0,1.031,{},true}, -- vise-validate: model-hash nimbe
+    ["0XD97CB42A0C5CC67D"]={6,6440,1,1.146,{[0x7EC20ACA]=3,[0x881E1B3E]=3,[0x07919A27]=4},false}, -- vise-validate: model-hash paragon
+    ["0XB0BE6E84D970FC62"]={6.5,5044,0,1.169,{[0x123287FD]=3,[0xFC1D5AA3]=3,[0x2B7A3964]=3,[0xD25F8850]=4,[0xE4C4ABF2]=4},false}, -- vise-validate: model-hash parkland
+    ["0X4F973E5E23201EB3"]={6.2,3350,0,1.155,{},false}, -- vise-validate: model-hash patriot3
+    ["0XF213540D1A44A7F7"]={3.8,6839,0,1.045,{[0xAE4FA98B]=3,[0x1F378D9D]=3,[0x0171520D]=4},false}, -- vise-validate: model-hash penumbra
+    ["0XAB82B7E169E2278E"]={2,7181,1,0.962,{[0xFF524019]=3,[0x4E0CDD8D]=3,[0x88B0D6E8]=4},false}, -- vise-validate: model-hash penumbraff
+    ["0X7D409A35DAD5745B"]={6.5,5130,0,1.169,{[0x1358B68F]=3,[0xEFE46F97]=3,[0x100925E0]=3,[0x1466AE97]=3,[0xCCFC9FC4]=4},false}, -- vise-validate: model-hash phoenix
+    ["0X0BF60E4074345147"]={5.7,5984,0,1.132,{[0x7A3C06C0]=3,[0xC13794B6]=3,[0x86C1C7A8]=3,[0x68AF8B9C]=3,[0xC66FC71B]=4},false}, -- vise-validate: model-hash picador
+    ["0X3907B800D6180FB1"]={5.7,6326,0,1.132,{[0x779E60EF]=3,[0x21A8361C]=3},false}, -- vise-validate: model-hash pmp700
+    ["0X334A71C4C0F2E29E"]={4.6,6155,0,1.082,{[0xD6665D2F]=3,[0x89054272]=4},false}, -- vise-validate: model-hash primo
+    ["0X5CC62112F58B4E42"]={3.5,6500,0,1.031,{},true}, -- vise-validate: model-hash ragno
+    ["0XFDC2384703533C75"]={5.7,5215,0,1.132,{[0x66D9D17A]=3,[0x94832CCC]=3,[0x2FBC6340]=3,[0x10A02654]=3,[0x55BE308F]=4},false}, -- vise-validate: model-hash rancher
+    ["0XE6D023B848F1A02C"]={2.4,5642,0,0.98,{[0xF3A6DFCE]=3,[0xE0A239C5]=3,[0x253042E0]=3,[0x979E28CE]=3,[0xC69706BF]=4},false}, -- vise-validate: model-hash rebel
+    ["0X98DF87F7F6F8963D"]={4.4,7352,1,1.072,{[0xE3014FE5]=3,[0x2D6D65BC]=3,[0x87AD9847]=4},false}, -- vise-validate: model-hash reblagts
+    ["0X2C53994D504CB073"]={2.3,6668,0,0.976,{[0xACB62873]=3,[0x9F7B8DFE]=3,[0xBB214549]=3,[0xD1B0F264]=3,[0x87D15D8A]=4},false}, -- vise-validate: model-hash reclaimer
+    ["0X272CFEA2B47C0A26"]={6.4,4446,0,1.164,{[0x28C193AA]=3,[0x7E1D3E60]=3,[0x6D151BF8]=3,[0x28C596D6]=3,[0xF475AE37]=4},false}, -- vise-validate: model-hash reclaimerclassic
+    ["0X1798B68C10F9C5D6"]={2.7,6041,1,0.994,{[0xFE846687]=3,[0xF8FD5B79]=3,[0xD69196A2]=3,[0x8F4721CE]=3,[0x5A17B730]=4},false}, -- vise-validate: model-hash riata
+    ["0XFD9FB6022CD2E727"]={5,5215,0,1.1,{[0x2DF44793]=3,[0xD6439833]=4},false}, -- vise-validate: model-hash riataclassic
+    ["0XFD7543F31248CA3A"]={5,4446,0,1.1,{[0xE847235D]=3,[0x0244DF78]=3,[0xE4EFA4CE]=3,[0x126F7FD5]=3,[0x4946ED83]=4},false}, -- vise-validate: model-hash ruiner
+    ["0XF1F7FF01F23FE089"]={5.4,5215,0,1.118,{},false}, -- vise-validate: model-hash rumpo
+    ["0X10D323D555AC74DB"]={0.45,11627,0,0.731,{[0xC1B52560]=3,[0xDC2FDA51]=3,[0x365095FF]=4},false}, -- vise-validate: model-hash sanchez
+    ["0X5414B212485DF7C9"]={6.7,3350,1,1.178,{[0x27F39A8F]=3,[0x90D0EC48]=3,[0x74EBB47E]=3,[0xC439D30D]=4,[0x30CAD5A6]=4},false}, -- vise-validate: model-hash sandking_4dr
+    ["0X0BC314DB3E5FF14F"]={6.7,3350,1,1.178,{[0x05432983]=3,[0x005F9FBC]=3,[0xDBFAD6F3]=3,[0xC9BB3274]=3,[0xD9EAD213]=4},false}, -- vise-validate: model-hash sandkingxt
+    ["0X503D4B6178ED53FF"]={5.5,7010,1,1.123,{[0xCB0F8735]=3,[0xCD2907C4]=3,[0xAFFE4D73]=4},false}, -- vise-validate: model-hash schafter3
+    ["0XFC18BB001EEEAB2F"]={4,7181,1,1.054,{[0xA6B0504B]=3,[0xAC0E5D3B]=3,[0x91F6A7EC]=4},false}, -- vise-validate: model-hash schafters
+    ["0X4956E53AFB9AE09A"]={2.3,7352,0,0.976,{[0xA6D500E0]=3,[0xB1471B64]=3,[0xE6EB834C]=4},false}, -- vise-validate: model-hash sentinelclassic2
+    ["0X074C429DDE950BC5"]={1,8200,0,0.756,{},true}, -- vise-validate: model-hash sfb1000
+    ["0X72B512241F9BB986"]={3.5,6497,1,1.031,{},false}, -- vise-validate: model-hash shifter
+    ["0XC38702A78B32861B"]={3.7,5813,0,1.04,{},false}, -- vise-validate: model-hash shuttle
+    ["0XC5101D817A676095"]={4.5,5386,0,1.077,{[0xE20403BE]=3,[0xF7DEAF73]=3,[0x1B50F723]=3,[0xF869B155]=3,[0xD2F6E6C4]=4},false}, -- vise-validate: model-hash slamvan
+    ["0X9E726DFFC8D22DEC"]={1.75,6155,0,0.79,{[0x93A9C3FA]=3,[0xDA45D131]=4},false}, -- vise-validate: model-hash sovereign107
+    ["0XFBE64412FD712CE6"]={6,6241,0,1.146,{},false}, -- vise-validate: model-hash speedo
+    ["0X48AE8B3AD2BCF538"]={6.5,5813,0,1.169,{[0x786B36A2]=3,[0xFD3EC047]=3,[0xBFAB4429]=3,[0x43E54C9B]=3,[0x23780BC1]=4},false}, -- vise-validate: model-hash stallion
+    ["0X72373068D9E0599E"]={4.6,5557,0,1.082,{},false}, -- vise-validate: model-hash stanier
+    ["0XE5735C4129014981"]={4.5,4531,0,1.077,{[0x3C436D39]=3,[0x29C8C844]=4},false}, -- vise-validate: model-hash stanier55
+    ["0XBF0A70C52349C98F"]={4.6,6241,0,1.082,{[0xE8CA8EB5]=3,[0x5D78F810]=3,[0x79D4AD2F]=3,[0x836AC05B]=3,[0x4BE0D174]=4},false}, -- vise-validate: model-hash stanierg2
+    ["0X370BE17E0B6B7ED5"]={2,7181,1,0.962,{[0x0A11ABB8]=3,[0xF9E68A3E]=3,[0x9B71CC4A]=4},false}, -- vise-validate: model-hash sugoi
+    ["0X17E47FD641C94862"]={3,7181,0,1.008,{[0xF849CE16]=3,[0x450F1938]=3,[0x50973278]=4},false}, -- vise-validate: model-hash sultan
+    ["0X4491DD0C59FF2889"]={2.8,4674,0,0.999,{[0xDBBD50C0]=3,[0xDF74583E]=4},false}, -- vise-validate: model-hash sungrazer
+    ["0X973E6181F0D879DD"]={2.5,7387,1,0.985,{[0x19674A2B]=3,[0x01320FB1]=3,[0xC0169B37]=4},false}, -- vise-validate: model-hash tailgater2
+    ["0XC5DFEB180225A12A"]={5.2,8960,0,1.109,{[0x02B4739E]=3,[0x064D0FA3]=3,[0x148AAC1E]=4},false}, -- vise-validate: model-hash tempesta
+    ["0X98616824B640027A"]={8,6199,1,1.23,{},false}, -- vise-validate: model-hash thrax
+    ["0XA01897A6CC17886A"]={4,6839,1,1.054,{[0x01E6A3BF]=3,[0x347C86D6]=3,[0x66C2EB62]=4},false}, -- vise-validate: model-hash toros
+    ["0X72439F02BA1A9AC3"]={4.7,4788,0,1.086,{[0xE93F81FD]=3,[0xEA02046A]=3,[0xE03F7131]=3,[0x322313C3]=4,[0x9995E3DF]=4},false}, -- vise-validate: model-hash transgressor
+    ["0X3D45E1E69EC09232"]={5.7,5386,0,1.132,{[0xBC2BF35F]=3,[0x50E11CC7]=3,[0x5F2AB95A]=3,[0xDD74B5F0]=3,[0xBBC873F8]=3,[0x48980D95]=3,[0x64AEC5C2]=3,[0x11329ECB]=3,[0x3FDC7C1E]=4,[0x2DB7D675]=4},false}, -- vise-validate: model-hash tulip
+    ["0X606B327520962239"]={5,4788,0,1.1,{[0xBE14EE60]=3,[0x649F3B76]=3,[0x9B162983]=3,[0x76986088]=3,[0x46B280BD]=4},false}, -- vise-validate: model-hash tulip2
+    ["0X4D2A4F546914F0A4"]={5.7,5642,0,1.132,{[0x1631C664]=3,[0x4BAC3160]=3,[0xF705106C]=3,[0x2D297CB4]=3,[0xE554ED10]=4},false}, -- vise-validate: model-hash vamos
+    ["0XCAD62DB35E82D608"]={5,7865,0,1.1,{[0x20E6FB6D]=3,[0x47C0491F]=3,[0x6C66158A]=4},false}, -- vise-validate: model-hash vectre
+    ["0X30034415462A23E1"]={6.2,6497,2,1.155,{[0x176E367A]=3,[0x445A0F31]=3,[0x214B411A]=3,[0x37116CA6]=3,[0x60793F79]=4},false}, -- vise-validate: model-hash vigero3
+    ["0XB6D4DCD1E5ACCBE0"]={6.5,8500,0,1.169,{[0xA8E77D6B]=3,[0xCE0547AA]=3,[0x18AE793F]=4},false}, -- vise-validate: model-hash vitello
+    ["0XFD47A5EC186F2E11"]={6.2,7010,2,1.155,{[0x585F8F4A]=3,[0xD2F45072]=3,[0xA043E9F6]=4},false}, -- vise-validate: model-hash vstr
+    ["0XB74B3DC9EF39491E"]={2.8,5585,0,0.999,{[0xF4F31AB6]=3,[0x021D350A]=3,[0x40BF3159]=3,[0xF7991FFA]=4,[0x2D960B07]=4},false}, -- vise-validate: model-hash walton
+    ["0XB30F87FE30CA5AC0"]={2,6668,1,0.962,{[0xCBFD9647]=3,[0x6DB7D8DD]=4},false}, -- vise-validate: model-hash willard
+    ["0XE35F4C932B2E9C3F"]={6.6,5984,1,1.174,{[0x5DEA7954]=3,[0x63EA84F4]=3,[0xC4194C80]=4},false}, -- vise-validate: model-hash windsor2
+    ["0X78BDE0055076A5DE"]={2.2,6155,1,0.971,{},false}, -- vise-validate: model-hash woodland
+    ["0X4BAA0F622BBAB2AD"]={4.6,5557,1,1.082,{[0xBBF35672]=3,[0x20FD9429]=3,[0x3B21C639]=4},false}, -- vise-validate: model-hash xls
+    ["0X3A3B70BC9FAEDEE9"]={5.7,6326,0,1.132,{[0xFE583BF4]=3,[0xEC629809]=3,[0xC3BE04A1]=3,[0xD605292F]=3,[0x713F5FA5]=4},false}, -- vise-validate: model-hash yosemite
+    ["0X896C98E9E590C2EB"]={5.3,6412,0,1.114,{[0x65BF0987]=3,[0x57F96DFC]=3,[0x2E979B39]=3,[0xBBA73B4A]=3,[0xC72B5252]=4},false}, -- vise-validate: model-hash yosemite1500
+    ["0X9694FFEC76339500"]={5.2,4360,0,1.109,{},false}, -- vise-validate: model-hash youga2
+    ["0X96E180FBD7265F71"]={5.9,4617,0,1.141,{},false}, -- vise-validate: model-hash yougaxl
+    ["0X460AE9E4BC7992D1"]={5,8892,0,1.1,{[0x8D587899]=3,[0x73F5C814]=3,[0x42A1F3E5]=4},false}, -- vise-validate: model-hash zion2
+    ["0XABC6A0AF403D7B74"]={1,8200,0,0.756,{},true}, -- vise-validate: model-hash zombieb
+    ["0XE2DB600C92AC9F01"]={5.2,6839,0,1.109,{},false}, -- vise-validate: model-hash zorrusso
+}
+local forced={
+    [0x03B0DBD7]=1,[0x7B7DE5B8]=1,[0xCEA48BCC]=1,[0xC07DEF7F]=1,[0xCD51D6C0]=1,[0xF8D52DC6]=1,
+    [0xE6B48985]=1,[0xA543027C]=2,[0x99CE8732]=2,[0x9DE8CD0D]=2,[0xA0F2CF47]=2,[0xA8FF46E3]=2,
+    [0xB0B18D4D]=2,[0xC4965F68]=2,[0xF25B2AA2]=2,[0x1CBC2E77]=2,[0x30C3F2C1]=2,[0x413DA2C5]=2,
+    [0xC274B0D3]=2,[0xCA86226D]=2,[0xD25CFAF5]=2,[0xE4268E39]=2,[0xE4F31D7E]=2,[0x23F20F6F]=2,
+    [0x27C09EEE]=2,[0x65FBCC07]=2,[0x6F594567]=2,[0x6FEF8DD4]=2,[0x8477226B]=2,[0x92B1BC41]=2,
+    [0xBF9441FE]=2,[0xD1F6D14D]=2,[0xE325718F]=2,[0xF5DD49B7]=2,[0x1E2E9DFF]=2,[0x30346745]=2,
+    [0x49B2D988]=2,[0x5199E5AE]=2,[0x6607CDDB]=2,[0x74DC95CA]=2,[0x7F6EDEC9]=2,[0x86F0059D]=2,
+    [0x9544BC51]=2,[0xA3453FD8]=2,[0xAE18ADE2]=2,[0xB8B5205A]=2,[0xBF9D9ADB]=2,[0xD14436C2]=2,
+    [0xE7CC570B]=2,[0xF0AD0D9A]=2,[0x03688884]=2,[0x03D4BE5A]=2,[0x0C8035F5]=2,[0x2DB8D8FE]=2,
+    [0x39D289EC]=2,[0x44BF1156]=2,[0x66449F9F]=2,[0x6B02F36D]=2,[0x751D20ED]=2,[0xA2EBA736]=2,
+    [0xB84D4EFE]=2,[0xCF70FD8A]=2,[0xDB3C824D]=2,[0xDD647D5A]=2,[0xDE07D3A1]=2,[0x01551477]=2,
+    [0x0939093E]=2,[0x09FC2B42]=2,[0x0C79ECE0]=2,[0x1B7EF711]=2,[0x20DA5AED]=2,[0x27FEFF20]=2,
+    [0x31C0543E]=2,[0x332E24E4]=2,[0x334DB780]=2,[0x3D174DEA]=2,[0x41A448B4]=2,[0x44B5BD5B]=2,
+    [0x49E4833D]=2,[0x6B066840]=2,[0x7F803E26]=2,[0x9D5D1AE2]=2,[0xA6265523]=2,[0xA7240D25]=2,
+    [0xAC0AEE84]=2,[0xB6D21809]=2,[0xC5BB7394]=2,[0xD54ED2A1]=2,[0xDB307816]=2,[0xE558DEB8]=2,
+    [0xFB96FA9B]=2,[0xFF18A7F8]=2,
+}
+
+local function approach(value,target,dt,tau)
+    return target+(value-target)*math.exp(-dt/tau)
+end
+-- Core smoke used by the installed burnout effect. Never start a steam jet.
+local pipeSmoke=0x60F8F9E7
+local controlOut=buffer.create(16)
+local gasKey=string.format("0x%016X",0xEA0151DC)
+local function pipeDemand(car,speed,pedal)
+    if pedal>.05 or speed<2 or not mine.supportedPipe then
+        hot.demand,hot.poll=0,0
+        return pedal
+    end
+    if now>=hot.poll then
+        hot.poll=now+.08
+        hot.demand=0
+        buffer.writef32(controlOut,0,0)
+        if read("VEHICLE::_TRY_GET_VEHICLE_CONTROL_INPUT_VALUE","h,u64,buf->b",car,gasKey,controlOut)==true then
+            local x=buffer.readf32(controlOut,0)
+            if x>.05 and x<=1.001 then hot.demand=math.min(x,1) end
+        end
+    end
+    return math.max(pedal,hot.demand)
+end
+local function stopWisps()
+    for i=1,2 do
+        if hot[i] then
+            read("GRAPHICS::STOP_PARTICLE_FX_LOOPED","i32->",hot[i])
+            hot[i]=nil
+        end
+    end
+    hot.untilAt=nil
+end
+if vise.on_unload then
+    vise.on_unload(function(why) if why~="shutdown" and hot.untilAt then stopWisps() end end)
+end
+function mine.thermalSetup(car,level,liveTurbo)
+    local p=route[mine.model]
+    mine.supportedPipe=p~=nil
+    if not p then return end
+    -- Read fitted parts on the existing half-second check, never from the FX loop.
+    local boost=forced[item(car,0xDA2AA669)] or forced[item(car,0xBA5DEDEE)] or (liveTurbo and 1 or p[3])
+    local perf=item(car,0x3850B474)
+    local trim=p[5][mine.exhaust] or (mine.stage and 3 or 0)
+    local grade=perf==0xD5D5FE90 and 2 or perf==0x32303747 and 1 or 0
+    mine.litres,mine.heatRed,mine.pipeBoost,mine.pipeLevel,mine.pipeEstimate=p[1],p[2],boost,trim+grade,p[6]
+    mine.heatRate=math.clamp(.88+.026*p[1]+.018*level+.012*trim+.022*grade,.85,1.23)
+    mine.retention=p[4]*(boost==1 and 1.10 or boost==2 and 1.04 or 1)*(1-.016*trim-.012*grade)
+    mine.flowScale=math.clamp(.82+.038*p[1]+.018*trim+.028*grade,.82,1.23)
+end
+function mine.heatHitch(dt)
+    -- No spawns or leftover emitters during a hitch. A slow frame cannot cool a hot pipe instantly.
+    if hot.untilAt then stopWisps() end
+    hot.visible,hot.check=false,0
+    hot.temp=math.max(0,hot.temp-.022*dt/(mine.retention or 1))
+    hot.slow=1
+    hot.prevRPM,hot.prevSpeed=nil,nil
+    hot.burn,hot.braced,hot.staging,hot.armed,hot.tap=false,false,false,false,false
+    hot.drive,hot.energy,hot.hold,hot.accum,hot.tail,hot.burnTime,hot.surge=0,0,0,0,0,0,0
+    hot.peek,hot.stageUntil,hot.shiftUntil,hot.lift,hot.pedal,hot.demand,hot.poll=0,0,0,0,0,0,0
+end
+
+function mine.mixHeat(glow,smoke)
+    HOT_TIPS,HEAT_SMOKE=glow,smoke
+    mine.heatEnabled=glow or smoke
+    if not smoke and hot.untilAt then stopWisps() end
+    if not mine.heatEnabled then mine.resetHeat() end
+end
+function mine.resetHeat()
+    hot.demand,hot.poll=0,0
+    hot.accum,hot.slow,hot.stageUntil,hot.shiftUntil=0,0,0,0
+    hot.prevRPM,hot.prevSpeed,hot.staging,hot.failed=nil,nil,false,false
+    hot.shifts,hot.launchCount,hot.budgetSteps,hot.timeOn=0,0,0,0
+    hot.fadeStep=.085
+    if hot.untilAt then stopWisps() end
+    hot.nextHit,hot.nextClock,hot.day=0,0,nil
+    hot.drive,hot.tail,hot.surge,hot.bright,hot.energy=0,0,0,0,0
+    hot.hold,hot.burnTime,hot.burnCheck,hot.peek,hot.lift=0,0,0,0,0
+    hot.burn,hot.pedal,hot.armed,hot.tap=false,0,false,false
+    hot.blips,hot.burns,hot.lifts,hot.taps,hot.peak=0,0,0,0,0
+    hot.lit,hot.wisp,hot.missed=false,false,false
+    hot.car,hot.part,hot.temp=nil,nil,0
+    hot.portCar,hot.portPart,hot.confirmed=nil,nil,false
+    hot.ports,hot.scanAt,hot.rescan=nil,0,false
+    hot.smokeAt,hot.loops=0,0
+    hot.check,hot.visible=0,false
+end
+mine.resetHeat()
+function mine.noteBurst(car,kind)
+    -- Only the player's accepted sound events. No traffic, FX echoes or second audio trigger.
+    mine.popUntil=now+.45
+    if hot.car~=car or now<hot.nextHit then return end
+    hot.nextHit=now+.25
+    hot.tail=math.max(hot.tail,.62)
+    hot.accum=math.min(1,hot.accum+(kind=="r" and .043 or .065))
+    if mine.TIP_FLASH then hot.surge=math.min(1,hot.surge+.40) end
+    hot.temp=math.min(1,hot.temp+(kind=="l" and .045 or kind=="r" and .017 or .024))
+end
+function mine.heatReport()
+    if hot.car then log(string.format("heat %s %.0f%% peak %.0f%% exterior=%s glowRequested=%s smokeHandles=%d revs=%d delayed=%d burnouts=%d lifts=%d",
+        tostring(mine.model),100*hot.temp,100*hot.peak,tostring(hot.visible),tostring(hot.lit),hot.loops,hot.blips,hot.taps,hot.burns,hot.lifts))
+        log(string.format("pipe staged=%d shifts=%d active=%.1fs reduced=%d boost=%d trim=%d heatRate=%.2f retention=%.2f",
+            hot.launchCount,hot.shifts,hot.timeOn,hot.budgetSteps,mine.pipeBoost,mine.pipeLevel,mine.heatRate,mine.retention))
+    end
+end
+-- Heat and smoke never use the projected flame point or the flame bone ordering.
+-- Resolve in local coordinates once per part and retry only an incomplete scan.
+function mine.heatPorts(car)
+    if hot.portCar~=car or hot.portPart~=mine.exhaust then
+        hot.portCar,hot.portPart,hot.confirmed=car,mine.exhaust,false
+        hot.ports,hot.scanAt,hot.rescan=nil,0,false
+    end
+    if now<hot.scanAt then return hot.ports end
+    if hot.ports and not hot.rescan then return hot.ports end
+    hot.scanAt=now+2
+    local rear,width,bottom,roof,front=mine.pipeBounds(mine.model)
+    if not rear then return hot.ports end
+    local candidates={}
+    local partial=false
+    for _,idx in findTips(car,true) do
+        local wx,wy,wz=read("ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE","h,i32->v3",car,idx)
+        if type(wx)~="number" or type(wy)~="number" or type(wz)~="number" or
+            not (math.abs(wx)+math.abs(wy)+math.abs(wz)<300000) or (wx==0 and wy==0 and wz==0) then
+            partial=true continue
+        end
+        local x,y,z=read("ENTITY::GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS","h,v3->v3",car,wx,wy,wz)
+        if type(x)~="number" or type(y)~="number" or type(z)~="number" or
+            not (math.abs(x)<=width*.5+.14 and y>=rear-.18 and y<=front+.18 and
+                z>=bottom-.04 and z<=roof+.04) then partial=true continue end
+        local side=math.abs(x)>=width*.32 and y>rear*.65
+        if not side and y>rear*.50 then continue end
+        local duplicate=false
+        for _,p in candidates do
+            if (x-p.x)^2+(y-p.y)^2+(z-p.z)^2<.0064 then duplicate=true break end
+        end
+        if not duplicate then
+            table.insert(candidates,{idx=idx,x=x,y=y,z=z,dir=side and (x<0 and -1 or 1) or 0})
+        end
+    end
+    if #candidates==0 then hot.ports=nil return end
+    -- Prefer real opposing tips even if a quad presents both left outlets first.
+    local a,b=candidates[1],nil
+    local best=-1
+    for i=1,#candidates-1 do
+        local u=candidates[i]
+        for j=i+1,#candidates do
+            local v=candidates[j]
+            local score=(u.x-v.x)^2+(u.y-v.y)^2+(u.z-v.z)^2
+            if u.x*v.x<0 then score+=100 end
+            if score>best then best,a,b=score,u,v end
+        end
+    end
+    if b and a.x>b.x then a,b=b,a end
+    hot.ports=b and {a,b} or {a}
+    -- A newly fitted mesh may expose one bone before its partner streams in.
+    hot.rescan=partial or (not hot.confirmed and #candidates<2)
+    hot.confirmed=true
+    return hot.ports
+end
+function mine.flowOff()
+    if mine.flow and vise.events and vise.events.emit then pcall(vise.events.emit,"redline.boost","N0") end
+    mine.flow,mine.nosCheck,mine.lastNOS,mine.nextFlare=false,0,0,0
+    mine.showTip=false
+end
+function mine.flowStep(car)
+    if not mine.nosAllowed or (not mine.nosSound and not FLAMES) then
+        if mine.flow then mine.flowOff() end
+        return
+    end
+    if now<mine.nosCheck then return end
+    mine.nosCheck=now+.054
+    if read("VEHICLE::IS_NITROUS_ACTIVE","h->b",car)~=true or myCar()~=car or
+       read("MISC::_GET_PAUSE_STATE_FLAGS","->i32")~=0 or read("VEHICLE::GET_IS_VEHICLE_ENGINE_RUNNING","h->b",car)~=true then
+        if mine.flow then mine.flowOff() end
+        return
+    end
+    local first=not mine.flow
+    mine.flow=true
+    if mine.nosSound and (first or now>=mine.lastNOS+.095) and vise.events and vise.events.emit then
+        pcall(vise.events.emit,"redline.boost","N"..mine.model:sub(3))
+        mine.lastNOS=now
+    end
+    if not FLAMES or gain<=0 or mine.slow or now<(mine.nextFlare or 0) or #queue>0 then return end
+    mine.showTip=read("CAMERA::_IS_IN_FULL_FIRST_PERSON_MODE","->b")==false
+    if not mine.showTip then return end
+    mine.nextFlare=now+.27
+    local tips=mine.heatPorts(car)
+    if not tips or not assetReady() then return end
+    -- A jet can extend behind the bumper. Its light stays at the pipe mouth.
+    if not tips.flare then
+        local ids={tips[1].idx,tips[2] and tips[2].idx}
+        tips.flare=rearOutlets(car,mine.model,ids) or {}
+    end
+    local pair=tips[2] and tips[1].x*tips[2].x<0
+    for i=1,(pair and 2 or 1) do
+        local bone=tips[i].idx
+        table.insert(queue,{at=now,car=car,group="nos",scale=.87*gain*mine.PLAYER_FLAME_SIZE,
+            bone=bone,offset=tips.flare[bone],port=tips[i],pair=pair})
+    end
+end
+-- Separate from engineStep: visual envelope only. No audio events or random draws.
+local function updateSmoke(speed)
+    if not hot.untilAt then return end
+    if now>=hot.untilAt or mine.flow then stopWisps() return end
+    if now<hot.nextFade then return end
+    hot.nextFade=now+hot.fadeStep
+    local u=(now-hot.began)/(hot.untilAt-hot.began)
+    local fade=math.min(1,u*5)*(1-u*u)
+    local opacity=hot.opacity*fade*math.clamp(1-speed*.025,.15,1)
+    local sway=.033*math.sin(now*3.7)*u
+    local rise=(.045+.062*hot.push)*u*u
+    local travel=(.062+.094*hot.push+.005*math.min(speed,24))*u
+    for i=1,2 do
+        if hot[i] then
+            local p=ports[i]
+            read("GRAPHICS::SET_PARTICLE_FX_LOOPED_ALPHA","i32,f32->",hot[i],opacity)
+            read("GRAPHICS::SET_PARTICLE_FX_LOOPED_OFFSETS","i32,v3,v3->",hot[i],
+                p[1]+sway+p[4]*travel,p[2]-travel*(p[4]==0 and 1 or math.min(1,speed*.06)),p[3]+rise,0,0,0)
+        end
+    end
+end
+local function sense(dt,car,rpm,speed,gas,hand)
+    local rev=math.clamp((rpm/mine.heatRed-.24)/.60,0,1)
+    -- Catch an RPM rise that arrives shortly after a quick pedal pulse.
+    if gas>.36 and hot.pedal<=.36 then hot.peek=now+.32 hot.tap=true end
+    if hot.tap and now<=hot.peek and rev>.19 then
+        hot.blips+=1
+        if gas<.25 then
+            hot.taps+=1
+            hot.temp=math.min(1,hot.temp+.012*rev*hot.drive)
+        end
+        hot.tap=false
+    end
+    hot.drive=math.max(gas,hot.drive*math.exp(-dt/.205))
+    local load=math.clamp((hot.drive-.13)/.87,0,1)*rev
+    if speed<11 and gas>.38 and rev>.1 then
+        if now>=hot.burnCheck then
+            hot.burnCheck=now+.12
+            local spin=read("VEHICLE::IS_VEHICLE_IN_BURNOUT","h->b",car)==true
+            if spin and not hot.burn then hot.burns+=1 end
+            hot.burn=spin
+            hot.braced=(vise.input.pad_axis("LT") or 0)>.42 or vise.input.is_down("S")
+        end
+    else
+        hot.burn,hot.braced=false,false
+    end
+    hot.burnTime=math.clamp(hot.burnTime+dt*(hot.burn and .38 or -1.25),0,1)
+    local driving=math.min(speed/14,1)
+    local lastR=hot.prevRPM or rpm
+    local lastV=hot.prevSpeed or speed
+    hot.prevRPM,hot.prevSpeed=rpm,speed
+    local rise=math.clamp((speed-lastV)/math.max(dt,.016)/6,0,1)
+    -- A quick ratio change carries the previous load through the torque cut.
+    -- No shift event is sent to the game or to the audio mixer.
+    if speed>6 and math.abs(speed-lastV)<math.max(1,dt*13) and now>=hot.shiftUntil
+        and math.abs(rpm-lastR)>mine.heatRed*.115 and math.max(rpm,lastR)>mine.heatRed*.45
+        and ((rpm<lastR and hot.drive>.38) or (rpm>lastR and gas<.25)) then
+        hot.shiftUntil=now+.24
+        hot.shifts+=1
+    end
+    local staged=hand and gas>=.5 and speed<4 and rpm>=IDLE+.28*(mine.engine.red-IDLE)
+    if staged then
+        if not hot.staging then hot.launchCount+=1 end
+        hot.stageUntil=now+.23
+    end
+    hot.staging=staged or (hand and gas>=.5 and speed<4 and now<hot.stageUntil)
+    local stageLoad=hot.staging and math.clamp(.48+.52*rev,0,1) or 0
+    local stress=math.max(.78+.22*driving,hot.burn and 1.24 or hot.braced and .785 or 0)
+    local boost=mine.pipeBoost==1 and .145 or mine.pipeBoost==2 and .085 or 0
+    local work=math.max(load*stress,stageLoad,hot.burn and .67*gas or 0)
+    if now<hot.shiftUntil then work=math.max(work,hot.energy*.72) end
+    if mine.flow then work=math.max(work,.88) end
+    work=math.min(1.38,work*mine.heatRate*(1+boost*load+.10*rise*driving))
+    hot.hold=math.clamp(hot.hold+dt*(work>.28 and .26 or -.52),0,1)
+    hot.energy=approach(hot.energy,work,dt,work>hot.energy and .12 or .43)
+    local cool=(.017+.014*math.min(speed/55,1))*(1-math.min(1,work))/mine.retention
+    hot.temp=math.clamp(hot.temp+dt*(.098*work-cool),0,1)
+    hot.peak=math.max(hot.temp,hot.peak)
+    hot.tail=math.max(hot.energy,hot.tail*math.exp(-dt/(2.30*mine.retention)))
+    -- Load creates a reservoir, separate from heat. It clears faster at speed.
+    local emission=math.clamp(.84*work+.19*hot.hold+.28*hot.burnTime+.26*stageLoad,0,1)
+    hot.accum=approach(hot.accum,emission,dt,emission>hot.accum and 3.3 or
+        (2.5*mine.retention/(1+speed*.042)))
+    if hot.energy>.16 and gas>.36 then hot.armed=true end
+    if gas<.23 and hot.armed then
+        hot.armed=false
+        hot.lifts+=1
+        hot.lift=now+1.05
+        hot.smokeAt=math.min(hot.smokeAt,now+.14)
+    end
+    hot.pedal=gas
+    hot.surge*=math.exp(-dt/.34)
+    local heat=math.clamp((hot.temp-.215)/.785,0,1)
+    local target=heat*(.78+.19*math.min(1,hot.energy)+.055*hot.surge)
+    hot.bright=approach(hot.bright,target,dt,target>hot.bright and .42 or 1.05)
+end
+
+function mine.exhaustHeat(dt,car,rpm,speed,gas,hand)
+    if not mine.heatEnabled or not FLAMES or gain<=0 or not mine.supportedPipe
+        or not (rpm>=300 and rpm<=20000 and speed>=0 and speed<300 and gas>=0 and gas<=1.01) then
+        if hot.car then mine.resetHeat() end
+        return
+    end
+    if car~=hot.car or mine.exhaust~=hot.part then
+        mine.resetHeat()
+        hot.car,hot.part=car,mine.exhaust
+    end
+    gas=pipeDemand(car,speed,gas)
+    if hot.temp==0 and gas<.13 and hot.drive<.13 and not mine.flow and hot.bright<.001 and not hot.untilAt then
+        hot.pedal=gas
+        return
+    end
+    sense(dt,car,rpm,speed,gas,hand)
+    hot.slow=approach(hot.slow,dt>.055 and 1 or 0,dt,.38)
+    if hot.untilAt then hot.timeOn+=dt end
+
+    if hot.bright<.001 and not hot.untilAt then
+        if hot.temp<.2 then hot.lit,hot.wisp=false,false end
+        return
+    end
+    if now>=hot.check then
+        hot.check=now+.13
+        hot.visible=myCar()==car and read("MISC::_GET_PAUSE_STATE_FLAGS","->i32")==0 and
+            read("CAMERA::_IS_IN_FULL_FIRST_PERSON_MODE","->b")==false and
+            read("VEHICLE::GET_IS_VEHICLE_ENGINE_RUNNING","h->b",car)==true
+    end
+    if not hot.visible or mine.flow then
+        if hot.untilAt then stopWisps() end
+        return
+    end
+    updateSmoke(speed)
+    local lifting=now<hot.lift
+    -- A slow frame reduces update frequency instead of restarting the delay every tick.
+    local low=hot.slow>.32 or gain<.75
+    local wind=math.clamp(speed/42,0,1)
+    local strength=math.clamp(.22*hot.temp+.15*hot.tail+.42*hot.accum+.09*hot.hold+
+        .23*hot.burnTime+(hot.staging and .22 or 0)+(lifting and .14 or 0),0,1)
+    local puff=HEAT_SMOKE and hot.temp>.245 and (hot.tail>.11 or hot.accum>.14 or lifting)
+        and not hot.untilAt and now>=hot.smokeAt and dt<=.135
+    if wind>.7 and (low or hot.energy<.38) then puff=false end
+    if not HOT_TIPS and not puff then return end
+    local tips=mine.heatPorts(car)
+    if not tips or #tips==0 then
+        if not hot.missed then log("heat waiting for tip anchors "..tostring(mine.model)) hot.missed=true end
+        return
+    end
+    if now>=hot.nextClock then
+        hot.nextClock=now+3
+        local hour=read("CLOCK::GET_CLOCK_HOURS","->i32")
+        hot.sun=type(hour)=="number" and math.clamp(math.min(hour-5,20-hour)/3,0,1) or 0
+        hot.day=hot.day or hot.sun
+    end
+    hot.day=approach(hot.day,hot.sun,dt,2)
+    if puff then
+        -- Larger sustained plumes get their mass from scale and opacity, not extra simultaneous emitters.
+        hot.smokeAt=now+2.21-1.03*strength+.08*math.sin(now*2.23)+wind*.86+(low and .26 or 0)
+        puff=assetReady()
+        if low then hot.budgetSteps+=1 end
+        hot.fadeStep=low and .125 or .085
+        hot.opacity=(.24+.68*strength)*gain
+        hot.push=math.min(1,hot.energy+.24*hot.accum)
+    end
+    local n=math.min(2,#tips)
+    local glow=math.min(1,hot.bright)
+    local shimmer=(.005+.014*hot.energy)*(math.sin(now*9.7)+.55*math.sin(now*16.3+.4))
+    local intensity=glow*(.42+.58*glow)*(2.38+44*hot.day)*gain*(1+shimmer)
+    local radius=.145+.155*hot.day+.095*glow
+    for i=1,n do
+        local outlet=tips[i]
+        -- Use the current vehicle pose, never a stale world point from a previous frame.
+        local x,y,z=read("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS","h,v3->v3",
+            car,outlet.x,outlet.y,outlet.z)
+        if type(x)~="number" or type(y)~="number" or type(z)~="number"
+            or not (math.abs(x)<100000 and math.abs(y)<100000 and math.abs(z)<100000)
+            or (x==0 and y==0 and z==0) then hot.rescan=true continue end
+        if HOT_TIPS and intensity>0 then
+            read("GRAPHICS::DRAW_LIGHT_WITH_RANGE","v3,i32,i32,i32,f32,f32->",
+                x,y,z,255,math.floor(7+65*glow*glow),4,radius,intensity)
+            if not hot.lit then
+                log(string.format("heat glow requested %s tips=%d parked=%s part=%08X local=%.2f,%.2f,%.2f / %s",
+                    tostring(mine.model),n,tostring(speed<=2),mine.exhaust or 0,outlet.x,outlet.y,outlet.z,
+                    tips[2] and string.format("%.2f,%.2f,%.2f",tips[2].x,tips[2].y,tips[2].z) or "single"))
+                hot.lit=true
+            end
+        end
+        if puff then
+            local dir=outlet.dir
+            local a,b,c=outlet.x+.035*dir,outlet.y-(dir==0 and .035 or 0),outlet.z
+            local scale=math.min(.38,(.093+.237*strength)*mine.flowScale)*gain*(1-.65*wind)
+            read("GRAPHICS::USE_PARTICLE_FX_ASSET","u32->",FX_ASSET)
+            local id=read("GRAPHICS::_START_PTFX_LOOPED_ON_ENTITY","u32,h,v3,v3,f32,b,b,b,b,i32->i32",
+                pipeSmoke,car,a,b,c,0,0,0,scale,false,false,false,false,0)
+            if type(id)=="number" and id>0 then
+                hot[i]=id
+                local pos=ports[i]
+                pos[1],pos[2],pos[3],pos[4]=a,b,c,dir
+                hot.began,hot.nextFade,hot.untilAt=now,now+.035,now+(.56+.55*strength)*(1-.45*wind)
+                hot.loops+=1
+                read("GRAPHICS::SET_PARTICLE_FX_LOOPED_ALPHA","i32,f32->",id,.025)
+                if not hot.wisp then log("heat core smoke handle received "..tostring(mine.model)) hot.wisp=true end
+            elseif i==1 and not hot.wisp and not hot.failed then
+                log("heat smoke unavailable "..tostring(mine.model)) hot.failed=true
+            end
+        end
+    end
+end
+end
 -- Player-only trims from the loudest 50 ms in each upgraded exhaust bank.
 -- Index is engine stage + 1. Preserve the stock and stage-one dynamics.
 local POP_TRIM = {
@@ -988,28 +1986,77 @@ local POP_TRIM = {
     b = {1, 1, 0.96, 0.86, 0.71},
     c = {1, 1, 0.89, 0.74, 0.63},
 }
+mine.pilotByTip={
+    [0xE7A2655B]="g63",
+    [0xC0B88D8C]="g63",
+    [0x0E19A2D6]="gt",
+    [0x78C1A42B]="gt",
+    [0x445A0F31]="zl1",
+    [0x60793F79]="zl1",
+    [0x428AF46A]="sf90",
+    [0x3E5C6F51]="sf90",
+    [0x19674A2B]="rs3",
+    [0xC0169B37]="rs3",
+    [0x8D587899]="m6",
+    [0x73F5C814]="m6",
+    [0x0A11ABB8]="fk8",
+    [0x9B71CC4A]="fk8",
+    [0x02B4739E]="huracan",[0x148AAC1E]="huracan",
+    [0xA8E77D6B]="aventador",[0x18AE793F]="aventador",
+    [0xCD4DC89F]="carrera",[0x4B78B8B3]="carrera",
+    [0xE6345A8E]="demon",[0x24C64F26]="demon",
+}
+-- Blips use the rebuilt engine at any trim. Exhaust replies still require stageOf.
+mine.rebuilt={}
+for tip,tag in mine.pilotByTip do
+    local model=EXHAUST_MODEL[tip]
+    if model then mine.rebuilt[model]=tag end
+end
+function mine.pilotFile(model,tip,kind,cause,stage,v)
+    local tag=mine.pilotByTip[tip]
+    if not tag or EXHAUST_MODEL[tip]~=model then return nil end
+    local event=kind
+    if cause=="upshift" then event=kind=="m" and "h" or "u"
+    elseif cause=="limiter" then event=kind=="m" and "j" or "q"
+    elseif cause=="downshift" and tag=="demon" then event="b" end
+    return "five_"..tag.."_"..event..stage.."_"..v
+end
 local function myPop(kind, pairedShift, cause)
     local group = cause or "lift"
     local car, stage = mine.car, mine.stage
     if kind ~= "r" then stopRapid() end
+    if mine.map=="Quiet" then return end
     local x, y, z = read("ENTITY::GET_ENTITY_COORDS", "h,b->v3", car, true)
     if type(x) ~= "number" or type(z) ~= "number" or not listen() then return end
     local v = (mine.last + math.random(1, 3) - 1) % 4 + 1 -- never the same clip twice in a row
     mine.last = v
     local inside = read("CAMERA::_IS_IN_FULL_FIRST_PERSON_MODE", "->b")
+    mine.showTip=inside==false
     local trim = inside == false and 0.89125094 or 1 -- exterior only, -1 dB
+    if mine.flow then trim*=.78 end
     local bank = POP_TRIM[mine.voice]
     local gain = bank and bank[stage + 1] or 1
     if kind == "s" then gain = 0.5 + 0.5 * gain end
     -- A linked double lands on the rev-match. Give that note room.
     if pairedShift and stage >= 2 then gain *= (stage == 4 and 0.48 or 0.63) end
-    local id = playAt(mine.voice .. "_p" .. kind .. stage .. "_" .. v, car, kind, stage, x, y, z, 40, 400, YOUR_VOLUME * KIND_VOLUME[kind] * trim * gain, group)
+    if mine.audioCar~=car or mine.audioPart~=mine.exhaust then
+        mine.audioCar,mine.audioPart=car,mine.exhaust
+        mine.audioTips=mine.tipsFor==car and mine.tips or findTips(car,true)
+    end
+    local old=mine.voice .. "_p" .. kind .. stage .. "_" .. v
+    local file=mine.pilotFile(mine.model,mine.exhaust,kind,cause,stage,v)
+    local id = mine.popMix>0 and playAt(file or old, car, kind, stage, x, y, z, 40, 400, YOUR_VOLUME * mine.popMix * KIND_VOLUME[kind] * trim * gain, group, mine.audioTips, file and old)
+    if (id or mine.popMix==0 or mine.masterMix==0) and YOUR_VOLUME>0 then mine.noteBurst(car,kind) end
     if kind == "r" then rapidVoice = id end
     bursts[kind] += 1
+    if mine.PARKED_ALARMS and TRAFFIC and (id or mine.masterMix==0 or mine.popMix==0) and kind=="l" and group=="lift" and stage>=3 and YOUR_VOLUME>0 then
+        mine.alarmBump(car,x,y,z)
+    end
     if (FLAMES_PER[kind] or 0) == 0 or (kind == "d" and stage < 3) then return end
     if not FLAMES or gain<=0 then return end
     if mine.tipsFor~=car and now>=(mine.retryTips or 0) then
-        mine.tips=findTips(car,true)
+        mine.tips=not mine.checkedTips and mine.audioTips or findTips(car,true)
+        mine.audioTips=mine.tips
         mine.offsets,mine.rear=rearOutlets(car,mine.model,mine.tips)
         -- One delayed recheck on a later pop if the part was still streaming.
         if #mine.tips>0 and (mine.tips.bilateral or mine.checkedTips) then
@@ -1044,6 +2091,10 @@ local function setMode(enabled, force)
     end
 end
 if vise.events and vise.events.on and vise.events.emit then
+    vise.events.on("redline.turboCar",function(key)
+        mine.turboKey=type(key)=="string" and key or nil
+        mine.checkAt=0
+    end)
     vise.events.on("overrun.renderer", function()
         -- A restarted renderer must wait for a fresh check of the driver and part.
         setMode(false, true)
@@ -1072,13 +2123,19 @@ local launchQuietUntil=0
 local pausedBySuite,releaseFirst=false,false
 local defaults={LAUNCH_POPS,FLAMES,TRAFFIC}
 local function sampleMine(dt)
+    -- Car exit already cleared voices, smoke and audience. Do not repeat those
+    -- resets on every on-foot tick between the original half-second lookups.
+    if not mine.car and now<mine.lookAt and not shiftEnabled then return end
     if now >= mine.lookAt then
         mine.lookAt = now + 0.5
         local car = native.available() and myCar() or nil
         if car ~= mine.car then
+        mine.flowOff()
+            mine.resetAudience() mine.audioCar,mine.audioTips=nil,nil
+            mine.resetHeat()
             launchQuietUntil,mine.mutedLaunchCar=0,nil
             stopRapid()
-            mine.exhaust=nil
+            mine.exhaust,mine.idleCar=nil,nil
             mine.car, mine.engine, mine.checkAt = car, newEngine(6500), 0
             local model = car and read("ENTITY::GET_ENTITY_MODEL", "h->u64", car)
             mine.model = type(model) == "string" and string.upper(model) or nil
@@ -1087,6 +2144,8 @@ local function sampleMine(dt)
     end
     local car = mine.car
     if not car or not alive(car) then
+        mine.flowOff()
+        mine.resetAudience() mine.resetHeat()
         stopRapid()
         mine.engine.staged = 0
         if shiftEnabled then setMode(false) end
@@ -1108,20 +2167,38 @@ local function sampleMine(dt)
             mine.engine = newEngine(6500)
         end
         mine.stage, mine.voice = stage, voice
-        -- Stage zero with a qualifying exhaust is eligible. Engine level alone never is.
-        setMode(AGGRESSIVE_DOWNSHIFTS and stage ~= nil)
+        local level=stage or (mine.model and ENGINE_STAGE[item(car,ENGINE_SLOT) or 0]) or 0
+        local turbo=mine.turboKey~=nil and mine.turboKey==mine.model
+        mine.thermalSetup(car,level,turbo)
+        mine.standout=mine.interest(mine.model,level,stage~=nil,turbo)
+        mine.fittedTint=stage and mine.colors[item(car,0x2A1B3FE0)] or nil
+        mine.map=mine.MAPS[mine.model] or mine.MAP
+        mine.nosAllowed=mine.NITROUS and (stage~=nil or mine.rebuilt[mine.model]~=nil) and
+            read("VEHICLE::_HAS_NITROUS","h->b",car)==true
+        mine.engine.afterfire=turbo and (stage or 0)>=2 and
+            (mine.map=="Race" or mine.map=="Show")
+        -- Keep the suite switch authoritative even on a rebuilt stock car.
+        setMode(AGGRESSIVE_DOWNSHIFTS and (stage ~= nil or mine.rebuilt[mine.model] ~= nil or mine.model==EXHAUST_MODEL[0x11B61978]))
         local key = tostring(exhaust)
         if not stage and not told[key] then
             told[key] = true
-            log(string.format("no pops or aggressive downshifts: exhaust item %s is not eligible",
+            log(string.format("no exhaust pops: exhaust item %s is not eligible",
                 type(exhaust) == "number" and string.format("%08X", exhaust) or "(stock)"))
         end
         if stage and changed then
-            warmUp({ "p" }, stage, voice)
             if FLAMES then assetReady() end
         end
     end
-    if not mine.stage then clearShift() return end
+    mine.slow=dt>.055
+    if not mine.stage and not mine.standout and not mine.nosAllowed and not (FLAMES and mine.heatEnabled and gain>0 and mine.supportedPipe) then
+        if mine.idleCar~=car then
+            mine.idleCar=car
+            if mine.flow then mine.flowOff() end
+            mine.resetAudience() mine.resetHeat() clearShift()
+        end
+        return
+    end
+    mine.idleCar=nil
     local linked = shiftEnabled and activeModel ~= nil and activeModel == mine.model
     if mine.engine.shiftDue and (myCar() ~= car
         or bit32.band(read("MISC::_GET_PAUSE_STATE_FLAGS", "->i32") or 0, 3) ~= 0) then
@@ -1131,12 +2208,20 @@ local function sampleMine(dt)
     local rpm = read(RPM, "h->f32", car)
     local speed = read("ENTITY::GET_ENTITY_SPEED", "h->f32", car)
     if type(rpm) ~= "number" or type(speed) ~= "number" or rpm < 300 then
+        mine.flowOff()
+        mine.resetAudience()
+        mine.heatHitch(dt)
         mine.engine.staged = 0
         stopRapid()
         return
     end
     local gas = vise.input.is_down("W") and 1 or (vise.input.pad_axis("RT") or 0)
     local handbrake = (not LAUNCH_POPS or gas >= 0.5) and speed < 4 and read("PAD::IS_CONTROL_PRESSED", "i32,u32->b", 0, HANDBRAKE) == true
+    mine.flowStep(car)
+    mine.exhaustHeat(dt,car,rpm,speed,gas,handbrake)
+    if (mine.stage or mine.standout) and (drivingPops or LAUNCH_POPS or limiterPops) then mine.audience(car,rpm,speed,gas,dt) end
+    if not mine.stage then clearShift() return end
+    if not (drivingPops or shiftPops or limiterPops or LAUNCH_POPS or AGGRESSIVE_DOWNSHIFTS) then return end
     if releaseFirst then
         if handbrake then return end
         releaseFirst=false
@@ -1179,7 +2264,7 @@ local function sampleMine(dt)
         return
     end
     local kind, cause = engineStep(mine.engine, mine.stage, mine.voice, rpm, speed, gas, dt, handbrake, linked)
-    if kind == "stop" or (cause=="launch" and not LAUNCH_POPS) then
+    if mine.map=="Quiet" or kind == "stop" or (cause=="launch" and not LAUNCH_POPS) then
         stopRapid()
     elseif kind and (cause=="launch" or
         (drivingPops and (cause=="lift" or cause=="overrun")) or
@@ -1188,6 +2273,7 @@ local function sampleMine(dt)
         why[cause] += 1
         myPop(kind, linked and cause == "downshift", cause)
     end
+    if REV_BATTLES then mine.battleSample(car,rpm,speed,gas,dt,handbrake) end
 end
 
 ---------------------------------------------------------------- traffic
@@ -1229,8 +2315,55 @@ local function distance(car, cx, cy, cz)
     if type(x) ~= "number" or type(z) ~= "number" then return nil end
     return math.sqrt((x - cx) ^ 2 + (y - cy) ^ 2 + (z - cz) ^ 2), x, y, z
 end
+-- No new vehicle search. At most one recent empty-car observation is retained.
+-- Fail closed when a runner cannot confirm the current scene and vehicle state.
+do
+    local target,source,expires,closest,nextAt=nil,nil,0,0,0
+    function mine.alarmClear()
+        target,source,expires,closest=nil,nil,0,0
+    end
+    function mine.alarmObserve(car,cx,cy,cz)
+        if not mine.car or not drivingPops or now<nextAt then return end
+        local d=distance(car,cx,cy,cz)
+        if not d or not (d>0 and d<22) then return end
+        if now<expires and source==mine.car and d>=closest then return end
+        if read("VEHICLE::_GET_IS_VEHICLE_PARKED","h->b",car)~=true then return end
+        target,source,expires,closest=car,mine.car,now+8,d
+    end
+    function mine.alarmBump(car,x,y,z)
+        local h=target
+        if not h or h==car or source~=car or now>=expires or now<nextAt then return end
+        -- Time-based gate keeps the player's pop/traffic random sequence intact.
+        if math.floor(now*1000)%97>=19 then return end
+        mine.alarmClear()
+        if type(y)~="number" or not alive(h) or myCar()~=car then return end
+        local d=distance(h,x,y,z)
+        if not d or not (d>1.5 and d<11) then return end
+        if read("VISE::_IS_MISSION_ACTIVE","->b")~=false
+            or read("MISC::_GET_PAUSE_STATE_FLAGS","->i32")~=0
+            or read("ANIMSCENE::_IS_CUTSCENE_PLAYING","->b")~=false
+            or read("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",h)~=false
+            or read("ENTITY::_ENTITY_IS_IN_ANY_SCRIPTED_SCENE","h->b",h)~=false
+            or read("ENTITY::IS_ENTITY_DEAD","h->b",h)~=false
+            or read("VEHICLE::_GET_IS_VEHICLE_PARKED","h->b",h)~=true
+            or read("VEHICLE::_GET_IS_VEHICLE_PARKED_AND_UNCLAIMED","h->b",h)~=true
+            or read("VEHICLE::IS_VEHICLE_SEAT_FREE","h,i32->b",h,-1)~=true
+            or read("VEHICLE::GET_VEHICLE_NUMBER_OF_PASSENGERS","h->i32",h)~=0
+            or read("VEHICLE::GET_IS_VEHICLE_ENGINE_RUNNING","h->b",h)~=false
+            or read("VEHICLE::IS_VEHICLE_ALARM_ACTIVATED","h->b",h)~=false then return end
+        local model=read("ENTITY::GET_ENTITY_MODEL","h->u64",h)
+        local speed=read("ENTITY::GET_ENTITY_SPEED","h->f32",h)
+        local ped=read("PLAYER::PLAYER_PED_ID","->h")
+        if type(model)~="string" or read("VEHICLE::IS_THIS_MODEL_A_CAR","u64->b",model)~=true
+            or type(speed)~="number" or not (speed>=0 and speed<.10)
+            or not valid(ped) or read("PLAYER::GET_PLAYER_WANTED_LEVEL","h->i32",ped)~=0 then return end
+        nextAt=now+120
+        -- One request only. No forced rearming, ownership edits, alarm timer, or wanted writes.
+        read("VEHICLE::START_VEHICLE_ALARM","h->",h)
+    end
+end
 local function inspect(car, cx, cy, cz)
-    if not alive(car) then return end
+    if car==mine.car or not alive(car) then return end
     checked += 1
     local driver = read(SEAT, "h,i32->h", car, -1)
     if valid(driver) then
@@ -1240,6 +2373,7 @@ local function inspect(car, cx, cy, cz)
             if #roamers > 12 then table.remove(roamers, 1) end
         end
     end
+    if mine.PARKED_ALARMS and TRAFFIC and not valid(driver) and car~=mine.car then mine.alarmObserve(car,cx,cy,cz) end
     local stage, exhaust, voice = stageOf(car)
     if stage and NOT_IN_TRAFFIC[exhaust] then return end
     if stage then
@@ -1252,7 +2386,6 @@ local function inspect(car, cx, cy, cz)
         street += 1
     end
     if not stage then return end
-    warmUp({ "n", "m", "f" }, stage, voice)
     if #tuned >= 8 then table.remove(tuned, 1) end
     table.insert(tuned, { car = car, stage = stage, voice = voice, engine = newEngine(5200), gas = 0, last = 0 })
 end
@@ -1292,13 +2425,162 @@ local function scan()
     carsNear(ped)
 end
 local pending = {} -- far bangs arrive late, like real sound
+-- Redline rev battles begin
+-- Player starts each round. The rival's short reply is simulated, never a task.
+-- Points estimate intensity from revs and the build, not measured decibels.
+if REV_BATTLES then
+    local match,arm,caption
+    local readyAt=0
+    local function hide()
+        if caption and vise.subtitle and vise.subtitle.clear then pcall(vise.subtitle.clear,caption) end
+        caption=nil
+    end
+    local function say(text)
+        log(text)
+        hide()
+        if vise.subtitle and vise.subtitle.show then
+            local ok,id=pcall(vise.subtitle.show,text,2100)
+            if ok and type(id)=="number" and id>0 then caption=id end
+        end
+    end
+    function mine.battleReset()
+        if match and match.id then
+            for i=#voices,1,-1 do
+                if voices[i].id==match.id and voices[i].group=="traffic" and voices[i].car==match.car then
+                    pcall(vise.audio.stop,match.id)
+                    table.remove(voices,i)
+                    break
+                end
+            end
+        end
+        if match then readyAt=math.max(readyAt,now+2) end
+        match,arm=nil,nil
+        hide()
+    end
+    local function freeDrive(own)
+        local mission=vise.story and vise.story.is_mission_active or (vise.gameui and vise.gameui.mission_flag)
+        if type(mission)~="function" then return end
+        local ok,on=pcall(mission)
+        if not ok or on~=false or myCar()~=own then return end
+        local me=read("PLAYER::PLAYER_PED_ID","->h")
+        if not valid(me) or read("PLAYER::GET_PLAYER_WANTED_LEVEL","h->i32",me)~=0
+            or read("ANIMSCENE::_IS_CUTSCENE_PLAYING","->b")~=false
+            or read("MISC::_GET_PAUSE_STATE_FLAGS","->i32")~=0
+            or read("VEHICLE::GET_IS_VEHICLE_ENGINE_RUNNING","h->b",own)~=true
+            or read("PED::IS_PED_DEAD_OR_DYING","h,b->b",me,true)~=false then return end
+        return me
+    end
+    local function safeRival(t,own,me,cx,cy,cz,limit,original)
+        local car=t.car
+        if car==own or not alive(car) then return end
+        local d,x,y,z=distance(car,cx,cy,cz)
+        if not d or d<1.25 or d>limit or math.abs(z-cz)>2 then return end
+        local v=read("ENTITY::GET_ENTITY_SPEED","h->f32",car)
+        if type(v)~="number" or math.abs(v)>.45 then return end
+        local driver=read(SEAT,"h,i32->h",car,-1)
+        if not alive(driver) or driver==me or (original and driver~=original)
+            or read("PED::IS_PED_HUMAN","h->b",driver)~=true
+            or read("PED::IS_PED_A_PLAYER","h->b",driver)~=false
+            or read("PED::_IS_PED_A_COP","h->b",driver)~=false
+            or read("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",car)~=false
+            or read("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",driver)~=false
+            or read("PED::IS_PED_DEAD_OR_DYING","h,b->b",driver,true)~=false
+            or read("PED::IS_PED_FLEEING","h->b",driver)~=false
+            or read("PED::IS_PED_IN_COMBAT","h,h->b",driver,me)~=false
+            or read("VEHICLE::GET_IS_VEHICLE_ENGINE_RUNNING","h->b",car)~=true then return end
+        local stage,tip,voice=stageOf(car)
+        if not stage or NOT_IN_TRAFFIC[tip] or t.voice~=voice or stage~=t.stage then return end
+        return d,driver,x,y,z,tip
+    end
+    local function nearest(own,me)
+        local cx,cy,cz=read("ENTITY::GET_ENTITY_COORDS","h,b->v3",own,true)
+        if type(cx)~="number" or type(cy)~="number" or type(cz)~="number" then return end
+        local best=9
+        local result
+        for _,t in tuned do
+            if t.v and t.v<=.45 and (not match or match.rival==t) then
+                local d,driver,x,y,z,tip=safeRival(t,own,me,cx,cy,cz,best,match and match.driver)
+                if d and (not match or match.tip==tip) then
+                    best=d
+                    result={rival=t,driver=driver,car=t.car,x=x,y=y,z=z,tip=tip}
+                end
+            end
+        end
+        return result
+    end
+    local function points(stage,effort)
+        return math.floor(.5+100*(.60+.40*PUNCH[stage+1])*math.clamp(effort,0,1))
+    end
+    local function answer(m,q)
+        local t=m.rival
+        local round=m.round+1
+        local challenge=round==1 and .69 or round==2 and .81 or .89
+        local theirs=points(t.stage,challenge)
+        local variant=round==2 and 2 or 1
+        local volume=10^(TRAFFIC_LEVEL/20)*KIND_VOLUME.d*(.68+.32*theirs/100)
+        -- Use the existing positional traffic group and clip lifetime tracking.
+        m.id=playAt(t.voice.."_nd"..t.stage.."_"..variant,t.car,"d",t.stage,
+            q.x,q.y,q.z,TRAFFIC_RANGE+100,TRAFFIC_RANGE+200,volume,"traffic",t.tips)
+        if not m.id and mine.masterMix>0 then mine.battleReset() return end
+        lastPlay=now
+        if m.score>theirs then m.wins+=1 elseif m.score<theirs then m.losses+=1 end
+        local result="Rev again"
+        if round==3 then
+            result=m.wins>m.losses and "You win" or m.wins<m.losses and "Rival wins" or "Draw"
+            readyAt=now+45
+        end
+        say(string.format("Rev battle %d/3  |  Est. points %d - %d  |  %s",round,m.score,theirs,result))
+        m.round,m.reply,m.check,m.next,m.deadline=round,nil,now+.15,now+1.8,now+(round==3 and 2.3 or 12)
+    end
+    function mine.battleSample(own,rpm,speed,gas,dt,handbrake)
+        mine.battleBeat=now
+        if not TRAFFIC or not drivingPops or pausedBySuite or releaseFirst or not mine.stage
+            or handbrake or rapidVoice or mine.engine.staged>0 or math.abs(speed)>.45 or dt>.10
+            or (match and (match.own~=own or match.exhaust~=mine.exhaust or now>=match.deadline)) then
+            if match or arm then mine.battleReset() end
+            return
+        end
+        if match and now>=match.check then
+            local me=freeDrive(own)
+            local q=me and nearest(own,me)
+            if not q then mine.battleReset() return end
+            match.check=now+.15
+            if match.reply and now>=match.reply and now-lastPlay>.45 and #pending==0 and #voices==0
+                and gas<.15 then answer(match,q) return end
+        end
+        if now<readyAt or (match and (match.reply or match.round>=3 or now<match.next)) then return end
+        if gas>.56 and rpm>math.max(2400,mine.engine.red*.43) then
+            if not arm or arm.own~=own then arm={own=own,peak=0,hold=0,pedal=0} end
+            arm.peak,arm.hold,arm.pedal,arm.last=math.max(arm.peak,rpm),arm.hold+dt,math.max(arm.pedal,gas),now
+        elseif arm then
+            local a=arm
+            if a.own~=own or now-a.last>.30 then arm=nil return end
+            if gas>.14 then return end
+            arm=nil
+            if a.hold<.23 or a.hold>4.0 then return end
+            local me=freeDrive(own)
+            local q=me and nearest(own,me)
+            if not q then mine.battleReset() readyAt=now+2 return end
+            if not match then
+                match=q
+                match.own,match.exhaust,match.round,match.wins,match.losses=own,mine.exhaust,0,0,0
+            end
+            local effort=.72*math.min(1,a.peak/math.max(4000,mine.engine.red))+.18*a.pedal+.10*math.min(1,a.hold/.9)
+            match.score=points(mine.stage,effort)
+            match.reply,match.check,match.deadline=now+.55,now+.15,now+4.3
+        end
+    end
+end
+-- Redline rev battles end
+
 local function popTraffic(t, kind, d, x, y, z)
     lastPlay = now
     heard += 1
     local v = t.last % 2 + 1
     t.last = v
     local bank = d < 45 and "n" or d < 130 and "m" or "f"
-    table.insert(pending, {
+    if d<70 and not t.tips then t.tips=findTips(t.car,true) end
+    table.insert(pending, {tips=t.tips,
         at = now + d / 343, car = t.car, x = x, y = y, z = z, kind = kind, stage = t.stage,
         file = t.voice .. "_" .. bank .. kind .. t.stage .. "_" .. v,
         volume = 10 ^ ((TRAFFIC_LEVEL - TRAFFIC_FADE * math.log(math.max(d, 15) / 15, 2)) / 20) * KIND_VOLUME[kind],
@@ -1313,14 +2595,22 @@ local function playPending()
         local p = pending[k]
         if now >= p.at then
             table.remove(pending, k)
-            playAt(p.file, p.car, p.kind, p.stage, p.x, p.y, p.z, TRAFFIC_RANGE + 100, TRAFFIC_RANGE + 200, p.volume)
+            playAt(p.file, p.car, p.kind, p.stage, p.x, p.y, p.z, TRAFFIC_RANGE + 100, TRAFFIC_RANGE + 200, p.volume,nil,p.tips)
         end
     end
 end
 local topRevs = 0
 local function sampleTuned(t, cx, cy, cz, dt)
-    if not alive(t.car) then return false end
+    if t.car==mine.car or not alive(t.car) then return false end
+    if t.asleep and now<t.asleep then return true end
     local rpm = read(RPM, "h->f32", t.car)
+    -- A parked traffic car with a stopped engine cannot produce a pop. Recheck
+    -- before its distance expiry. Do not downsample moving or running engines.
+    if type(rpm)=="number" and rpm<1 and t.v==0 and now<(t.checkAt or 0) then
+        t.asleep=math.min(now+.12,t.checkAt)
+        return true
+    end
+    t.asleep=nil
     local speed = read("ENTITY::GET_ENTITY_SPEED", "h->f32", t.car)
     if type(rpm) ~= "number" or type(speed) ~= "number" then return false end
     -- a driver's pedal cannot be read, so it is judged from what the car is doing
@@ -1332,6 +2622,8 @@ local function sampleTuned(t, cx, cy, cz, dt)
         local kind = engineStep(t.engine, t.stage, t.voice, rpm, speed, t.gas, dt)
         if kind == "s" then kind = "d" end -- single ticks would be lost in the street noise
         if kind and now - lastPlay > 0.25 then
+            if not cx then cx,cy,cz=mine.camera() end
+            if type(cx)~="number" or type(cz)~="number" then return true end
             local d, x, y, z = distance(t.car, cx, cy, cz)
             if d and d <= TRAFFIC_RANGE then popTraffic(t, kind, d, x, y, z) end
         end
@@ -1339,6 +2631,8 @@ local function sampleTuned(t, cx, cy, cz, dt)
     t.v = speed
     if now >= (t.checkAt or 0) then
         t.checkAt = now + 5
+        if not cx then cx,cy,cz=mine.camera() end
+        if type(cx)~="number" or type(cz)~="number" then return true end
         local d = distance(t.car, cx, cy, cz)
         if not d or d > TRAFFIC_RANGE + 80 then known[t.car] = nil return false end
     end
@@ -1350,8 +2644,10 @@ local function traffic(dt)
     if not busy or not native.available() then return end
     if TRAFFIC and now >= scanAt then scanAt = now + 0.9 scan() end
     local cx, cy, cz
-    if listening then cx, cy, cz = listen() else cx, cy, cz = read(CAM_POS, "->v3") end
-    if type(cx) ~= "number" or type(cz) ~= "number" then return end
+    if listening or #fresh>0 or (#voices>0 and now>=sampleAt) then
+        if listening then cx,cy,cz=listen() else cx,cy,cz=mine.camera() end
+        if type(cx)~="number" or type(cz)~="number" then return end
+    end
     if #pending > 0 then playPending() end
     if #fresh > 0 then inspect(table.remove(fresh), cx, cy, cz) end -- one car per frame at most
     for k = #tuned, 1, -1 do
@@ -1365,6 +2661,7 @@ local function traffic(dt)
                 table.remove(voices, k)
             elseif moveWorks and alive(v.car) then
                 local d, x, y, z = distance(v.car, cx, cy, cz)
+                if d then x,y,z=mine.atBones(v.car,v.tips,x,y,z) end
                 if d and not pcall(vise.audio.move, v.id, x, y, z) then moveWorks = false end
             end
         end
@@ -1377,20 +2674,62 @@ local function report()
     local mean, worst = -1, -1
     local ok, snap = pcall(function() return (vise :: any).perf.stats() end)
     if ok and type(snap) == "table" and type(snap.scripts) == "table" then
-        for _, s in snap.scripts do
-            if type(s) == "table" and string.find(tostring(s.name), "Overrun", 1, true) then
-                mean, worst = tonumber(s.avg_ms) or -1, tonumber(s.max_ms) or -1
+        local rows={}
+        for _,s in snap.scripts do
+            if type(s)~="table" then continue end
+            local key=string.lower(tostring(s.name)):gsub("\\","/"):match("([^/]+)$")
+            if not key then continue end
+            key=key:gsub("%.luau?$","")
+            if key=="overrun" or key=="enginetone" or key=="redline" then
+                local avg,peak=tonumber(s.avg_ms),tonumber(s.max_ms)
+                if key=="overrun" then mean,worst=avg or -1,peak or -1 end
+                if avg and peak then table.insert(rows,string.format("%s %.4f/%.3f",key,avg,peak)) end
             end
         end
+        if #rows>0 then log("VISE script avg/max ms | "..table.concat(rows," | ")) end
     end
-    log(string.format("cost %.3f ms average, %.2f ms worst | yours: %d big triggers, %d bursts, %d doubles, %d singles, %d launch runs (lift %d, upshift %d, downshift %d, limiter %d, overrun %d; redline %d) | traffic: %d cars checked, %d with their top exhaust, %d street cars, %d pops, top revs %d | slowest clip %.1f ms | player FX calls %d, stale %d, errors %d",
+    log(string.format("cost %.3f ms average, %.2f ms worst | yours: %d big triggers, %d bursts, %d doubles, %d singles, %d launch runs (lift %d, upshift %d, downshift %d, limiter %d, overrun %d; redline %d)",
         mean, worst, bursts.l, bursts.m, bursts.d, bursts.s, bursts.r, why.lift, why.upshift, why.downshift, why.limiter, why.overrun,
-        mine.engine.red // 1, checked, found, street, heard, topRevs // 1, slowest, sent, skipped, failed))
+        mine.engine.red // 1))
+    mine.heatReport()
+    log(string.format("audio max play %.2f ms, silent warm-up off | FX calls %d, stale %d, errors %d | traffic checked %d, top exhaust %d, street %d, pops %d, top revs %d",
+        clipCost.play,sent,skipped,failed,checked,found,street,heard,topRevs // 1))
 end
 if vise.events and vise.events.on and vise.events.emit then
+    vise.events.on("redline.level",function(v)
+        if type(v)~="string" or not v:match("^[0-9A]$") then return end
+        mine.masterMix=tonumber(v,16)/10
+        if mine.masterMix==0 then
+            for i=#voices,1,-1 do
+                local voice=voices[i]
+                if voice.id==rapidVoice then rapidVoice=nil end
+                if now<voice.stop then pcall(vise.audio.stop,voice.id) end
+                voices[i]=nil
+            end
+            stopRapid()
+        end
+    end)
+    vise.events.on("redline.mix",function(v)
+        if type(v)~="string" or #v~=8 or not v:match("^[01][01][0-9A]+$") then return end
+        mine.popMix=tonumber(v:sub(4,4),16)/10
+        if mine.popMix==0 then
+            for i=#voices,1,-1 do
+                local voice=voices[i]
+                if voice.group~="traffic" then
+                    if voice.id==rapidVoice then rapidVoice=nil end
+                    if now<voice.stop then pcall(vise.audio.stop,voice.id) end
+                    table.remove(voices,i)
+                end
+            end
+            stopRapid()
+        end
+        mine.mixHeat(v:sub(1,1)=="1",v:sub(2,2)=="1")
+    end)
     vise.events.on("redline.options",function(bits)
         if type(bits)~="string" or #bits~=17 or bits:find("[^01]") then return end
         local function enabled(i) return bits:sub(i,i)=="1" end
+        mine.nosSound=enabled(13)
+        if not mine.nosSound and mine.flow then mine.flowOff() end
         local launch=defaults[1] and enabled(1)
         local pops=enabled(2)
         local flames=defaults[2] and enabled(3)
@@ -1410,6 +2749,8 @@ if vise.events and vise.events.on and vise.events.emit then
                 stopRapid()
             end
         end
+        if mine.PARKED_ALARMS and not (trafficOn and pops) then mine.alarmClear() end
+        if REV_BATTLES and not (trafficOn and pops) then mine.battleReset() end
         if not trafficOn and TRAFFIC then
             table.clear(known) table.clear(tuned) table.clear(fresh)
             table.clear(roamers) table.clear(pending)
@@ -1420,7 +2761,7 @@ if vise.events and vise.events.on and vise.events.emit then
             mine.checkAt,mine.lookAt=0,0
         end
         shiftPops,limiterPops,bigFlames=enabled(15),enabled(16),enabled(17)
-        local allow={launch=launch,lift=pops,overrun=pops,traffic=trafficOn,upshift=shiftPops,downshift=shiftPops,limiter=limiterPops}
+        local allow={nos=flames,launch=launch,lift=pops,overrun=pops,traffic=trafficOn,upshift=shiftPops,downshift=shiftPops,limiter=limiterPops}
         for i=#voices,1,-1 do
             local v=voices[i]
             if not allow[v.group] then
@@ -1431,8 +2772,8 @@ if vise.events and vise.events.on and vise.events.emit then
         for i=#queue,1,-1 do
             if not flames or (queue[i].big and not bigFlames) or not allow[queue[i].group] then table.remove(queue,i) end
         end
-        if not flames then watch=nil end
-        if not (pops or shiftPops or limiterPops or launch or trafficOn) then table.clear(warm) end
+        if not (pops or launch or limiterPops) then mine.resetAudience() end
+        if not flames then watch=nil mine.resetHeat() end
         LAUNCH_POPS,drivingPops,FLAMES,TRAFFIC,AGGRESSIVE_DOWNSHIFTS=launch,pops,flames,trafficOn,shifts
         if mine.appliedOptions~=bits then
             mine.appliedOptions=bits
@@ -1441,7 +2782,12 @@ if vise.events and vise.events.on and vise.events.emit then
     end)
     pcall(vise.events.emit,"redline.request",true)
 end
-local function cutAudio()
+local function cutAudio(gap)
+        mine.flowOff()
+    if REV_BATTLES then mine.battleReset() end
+    if mine.PARKED_ALARMS then mine.alarmClear() end
+    mine.heatHitch(math.clamp(gap or 0,0,30))
+    mine.resetAudience()
     releaseFirst=releaseFirst or mine.engine.staged>0 or rapidVoice~=nil
     local rapid=rapidVoice
     stopRapid()
@@ -1450,6 +2796,7 @@ local function cutAudio()
     end
     table.clear(voices) table.clear(queue) table.clear(pending)
     watch,soundUntil=nil,now
+    mine.cameraAt,mine.heardAt=nil,nil
     mine.engine=newEngine(mine.engine.red)
     mine.lookAt,mine.checkAt=0,0
     for _,t in tuned do
@@ -1487,16 +2834,22 @@ if clock and vise.ui and vise.ui.on_hud then
 end
 vise.on_tick(function(dt)
     heartbeat=clock and clock()
-    if stalled or (heartbeat and lastWall and heartbeat-lastWall>=.40) then
+    local elapsed=heartbeat and lastWall and heartbeat-lastWall or 0
+    local interrupted=stalled or elapsed>=.40
+    if interrupted then
         stalled=false
-        cutAudio()
+        cutAudio(elapsed)
         setMode(false)
     end
     lastWall=heartbeat
     if pausedBySuite then return end
     if type(dt) ~= "number" or dt <= 0 then cutAudio() return end
-    if dt > 0.50 then cutAudio() return end
+    if dt > 0.50 then if not interrupted then cutAudio(dt) end return end
     if dt > 0.16 then -- pause, loading or a long hitch: start clean
+        mine.flowOff()
+        if REV_BATTLES then mine.battleReset() end
+        if not interrupted then mine.heatHitch(dt) end
+        mine.resetAudience()
         watch = nil
         mine.engine.hist = {}
         clearShift()
@@ -1505,17 +2858,27 @@ vise.on_tick(function(dt)
     end
     now += dt
     guard(dt)
-    if drivingPops or shiftPops or limiterPops or LAUNCH_POPS or AGGRESSIVE_DOWNSHIFTS then
+    if drivingPops or shiftPops or limiterPops or LAUNCH_POPS or AGGRESSIVE_DOWNSHIFTS or (FLAMES and mine.heatEnabled) or (mine.NITROUS and mine.nosSound) then
         sampleMine(dt)
     elseif mine.car then
+        mine.flowOff()
+        mine.resetAudience() mine.resetHeat()
         mine.car,mine.stage,mine.engine,mine.checkAt,mine.lookAt=nil,nil,newEngine(6500),0,0
     end
+    if REV_BATTLES and mine.battleBeat~=now then mine.battleReset() end
     traffic(dt)
-    if drivingPops or shiftPops or limiterPops or LAUNCH_POPS or TRAFFIC then warmStep() end
     if #queue > 0 then runQueue() end
+    if clipCost.when==now and heartbeat then
+        clipCost.tick=(clock()-heartbeat)*1000
+    end
     if now >= reportAt then
+        if clipCost.tick then
+            log(string.format("peak playback %.2f ms in %.2f ms Overrun tick, %s %s",clipCost.play,clipCost.tick,
+                tostring(clipCost.group),tostring(clipCost.path)))
+            clipCost.tick=nil
+        end
         reportAt = now + 120
         report()
     end
 end)
-log("2.7-suite.9 ready | model and shop exhaust required for aggressive downshifts, anti-lag and pops")
+log("2.7-blend.5 ready | rebuilt blips follow suite setting at all trims, pops require a supported exhaust")

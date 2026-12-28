@@ -1,8 +1,13 @@
-// Redline Automotive Overhaul 1.0.7 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
+// Redline Automotive Overhaul 1.0.9 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
 // Official author: ywsav. No reuploads, edits for release, or reuse in other mods without permission. See LICENSE.
 // Combined suite only. VISE owns the list, page focus and Back destination.
 // No native calls on render/input threads. The script remains the only settings writer.
 namespace panel {
+constexpr unsigned levelMask=1u<<30;
+char masterLevel='A';
+constexpr unsigned mixMask=255u<<21;
+constexpr char initialMix[]="11AAAAAA";
+char mixState[]="11AAAAAA";
 constexpr unsigned switchCount=19; // Master + 18 independent effects.
 constexpr unsigned all = (1u<<switchCount)-1;
 constexpr unsigned modeMask=3u<<switchCount;
@@ -22,7 +27,10 @@ constexpr Row rows[] = {
     {7,"引擎启动声浪","传动与引擎"}, {8,"收油与换挡声浪细节","传动与引擎"},
     {9,"电机声浪","传动与引擎"}, {18,"电车进气声","传动与引擎"}, {10,"涡轮哨音与起压","强制进气"},
     {11,"泄压阀声","强制进气"}, {14,"涡轮松油颤音","强制进气"},
-    {12,"机械增压啸叫","强制进气"}, {19,"排气兼容模式","套件"}, {-1,"恢复默认设置","套件"}
+    {12,"机械增压啸叫","强制进气"}, {20,"排气高温红热","排气热效"}, {21,"高温排气烟雾","排气热效"},
+    {29,"Redline 总音量","音量混音"}, {22,"引擎与启动","音量混音"}, {23,"玩家回火","音量混音"}, {24,"涡轮起压","音量混音"},
+    {25,"机械增压","音量混音"}, {26,"泄压与颤音","音量混音"}, {27,"降档补油","音量混音"},
+    {19,"排气兼容模式","套件"}, {-1,"恢复默认设置","套件"}
 };
 constexpr int count = int(sizeof rows/sizeof *rows), visible = 9;
 struct Navigation {
@@ -53,9 +61,19 @@ struct Navigation {
             int bit=rows[cursor].bit;
             if(bit<0){
                 if(edge&Accept){
-                    if(confirm && now<=confirm){bits=defaults; changed=all|modeMask; confirm=0;}
+                    if(confirm && now<=confirm){bits=defaults; std::copy_n(initialMix,8,mixState); masterLevel='A'; changed=all|modeMask|mixMask|levelMask; confirm=0;}
                     else confirm=now+3000;
                 }
+            }else if(bit>=20){
+                int i=bit-20;
+                char &value=bit==29?masterLevel:mixState[i];
+                if(i<2)value=(edge&Accept)?(value=='1'?'0':'1'):(edge&Left?'0':'1');
+                else{
+                    int v=value=='A'?10:value-'0';
+                    v=(edge&Accept)?10:std::clamp(v+(edge&Left?-1:1),0,10);
+                    value=v==10?'A':char('0'+v);
+                }
+                changed|=bit==29?levelMask:1u<<(21+i);
             }else if(bit==19){
                 const unsigned mode=((bits>>switchCount)+((edge&Left)?2:1))%3;
                 bits=(bits&all)|(mode<<switchCount);
@@ -157,6 +175,8 @@ struct PanelTextCanvas {
     int drawnCursor = -1, drawnFirst = -1;
     unsigned drawnValues = ~0u;
     bool drawnConfirm = false, drawnDetected = false;
+    char drawnMasterLevel = 0;
+    char drawnMixState[8]{};
 
     // Circuit breaker for hosts where create_canvas / draw_canvas returns 0.
     void* breakerCtx = nullptr;
@@ -424,7 +444,8 @@ struct PanelTextCanvas {
         const bool stateChanged =
             drawnCursor != nav.cursor || drawnFirst != nav.first ||
             drawnValues != values || drawnConfirm != confirmActive ||
-            drawnDetected != detected;
+            drawnDetected != detected || drawnMasterLevel != masterLevel ||
+            std::memcmp(drawnMixState, mixState, 8) != 0;
 
         if (stateChanged) {
             if (!rasterize(cw, ch, cs, items, itemCount)) {
@@ -444,6 +465,8 @@ struct PanelTextCanvas {
             drawnValues = values;
             drawnConfirm = confirmActive;
             drawnDetected = detected;
+            drawnMasterLevel = masterLevel;
+            std::memcpy(drawnMixState, mixState, 8);
         }
 
         const float dstX = std::round(panelX);
@@ -577,20 +600,38 @@ void paint(const vise_draw_api_v1* d,uint64_t now){
     const unsigned mode=values>>switchCount;
     const bool share=mode==1 || (!mode && detected);
     const bool confirmActive=nav.confirm>now;
+    char percents[visible][10]{};
     for(int i=0;i<visible;i++){
         const int at=nav.first+i, bit=rows[at].bit;
         bool selected=nav.cursor==at;
         float y0=146+i*66.f;
         if(selected)rect(36,y0,888,60,.95f,.95f,.97f);
         else rect(36,y0,888,60,.16f,.16f,.2f);
-        pushText(54,y0+14,rows[at].label,26,690.f,selected,false,false,y0+30.f);
+        pushText(54,y0+14,rows[at].label,26,bit>=22?500.f:690.f,selected,false,false,y0+30.f);
+        if(bit>=20){
+            const int idx=bit-20;
+            if(idx<2){
+                const char* heatStatus=mixState[idx]=='1'?((share || !(values&8u))?"已暂挂":"开启"):"关闭";
+                pushText(902,y0+15,heatStatus,24,150.f,selected,true,false,y0+30.f);
+            }else{
+                const int v=suite_volume::digit(bit==29?masterLevel:mixState[idx]);
+                snprintf(percents[i],sizeof percents[i],"%d%%",v*10);
+                rect(570,y0+26,215,7,.4f,.4f,.43f);
+                if(v)rect(570,y0+26,21.5f*v,7,.95f,.28f,.44f);
+                pushText(902,y0+15,percents[i],24,110.f,selected,true,false,y0+30.f);
+            }
+            continue;
+        }
         const char* status=bit<0?(confirmActive?"确认重置":"重置"):bit==19?modes[mode]:((values>>bit)&1?(share && (sharedMask&(1u<<bit))?"已暂挂":"开启"):"关闭");
         pushText(902,y0+15,status,24,150.f,selected,true,false,y0+30.f);
     }
     const char* hint=confirmActive?"再次按下确认以重置所有设置。":!(values&1)?"Redline 已关闭，各项开关设置仍会保留。":
+        rows[nav.cursor].bit==29 ? "控制全部 Redline 音效音量。左右键调整，确认键恢复 100%。" :
+        rows[nav.cursor].bit>=22 ? "左右键调整音量，确认键恢复 100%。" :
+        rows[nav.cursor].bit>=20 ? "需要开启“排气火焰”；回火声效保持独立运作。" :
         rows[nav.cursor].bit==18 ? ((values&(1u<<9))?"负载下的可选气流声，电机声浪保持独立运作。":"请先开启“电机声浪”以启用可选的电车进气声。") :
-        rows[nav.cursor].bit==19 ? (mode==1?"共享：暂挂 Redline 排气与涡轮效果以兼容其他模组。":mode==2?"完整：即使检测到其他排气模组，仍启用所选 Redline 效果。":"自动：检测到 KZIOX 时自动共享并暂挂排气与涡轮效果。"):
-        share?(detected?"已检测到 KZIOX，“已暂挂”效果的原开关状态仍会保留。":"正在共享排气与涡轮，“已暂挂”效果的原开关状态仍会保留。"):"返回继续游戏时自动保存并应用更改。";
+        rows[nav.cursor].bit==19 ? (mode==1?"共享：暂挂 Redline 排气与涡轮效果以兼容其他模组。":mode==2?"完整：即使检测到其他排气模组，仍启用所选 Redline 效果。":"自动：检测到 KZIOX 或 Backfire.asi 时自动共享并暂挂排气与涡轮效果。"):
+        share?(detected?"已检测到 KZIOX 或 Backfire.asi，“已暂挂”效果的原开关状态仍会保留。":"正在共享排气与涡轮，“已暂挂”效果的原开关状态仍会保留。"):"返回继续游戏时自动保存并应用更改。";
     pushText(42,772,hint,23,876.f);
     rect(40,833,880,1,.32f,.32f,.38f);
     pushText(42,862,"方向键 / 摇杆   移动       X / A   选择       Circle / B   返回",23,876.f,false,false,true);
@@ -639,7 +680,7 @@ void unmount(){
         attached=false;
         closePage(false);
         textCanvas.resetHandles();
-        dirty=0;
+        dirty=0; masterLevel='A';
         pending.store(false);
     }
     if(vise_handle_valid(row))api->unregister_pause_entry(api->ctx,row);
@@ -650,7 +691,21 @@ void VISE_CALL state(void*,vise_str_view_t,vise_str_view_t payload){
     if(!api || !payload.data)return;
     std::string_view msg(payload.data,payload.len);
     if(msg.size()>=2 && msg.front()=='"' && msg.back()=='"')msg=msg.substr(1,msg.size()-2);
+    if(msg.size()==2 && msg[0]=='G' && suite_volume::digit(msg[1])>=0){
+        Guard guard;
+        if(!(dirty&levelMask))masterLevel=msg[1];
+        return;
+    }
     if(msg=="U"){unmount();return;}
+    if(msg.size()==9 && msg[0]=='M'){
+        for(int i=0;i<8;i++){
+            char c=msg[i+1];
+            if(i<2 ? (c!='0' && c!='1') : ((c<'0'||c>'9') && c!='A'))return;
+        }
+        Guard guard;
+        for(int i=0;i<8;i++)if(!(dirty&(1u<<(21+i))))mixState[i]=msg[i+1];
+        return;
+    }
     if(msg.size()==3 && msg[0]=='C' && msg[1]>='0' && msg[1]<='2' && (msg[2]=='0'||msg[2]=='1')){
         Guard guard;
         detected=msg[2]=='1';
@@ -723,9 +778,23 @@ void tick(){
     }
     if(!pending.load() || !TryAcquireSRWLockExclusive(&mutex))return;
     unsigned mask=active.load()?0:dirty, snapshot=values;
+    char volume[]={'"',masterLevel,'"',0};
+    char levels[]="\"........\"";
+    const unsigned edited=mask&mixMask;
+    for(int i=0;i<8;i++)if(edited&(1u<<(21+i)))levels[i+1]=mixState[i];
     dirty&=~mask;
     pending.store(dirty!=0);
     ReleaseSRWLockExclusive(&mutex);
+    if(mask&levelMask){
+        if(g.host.emit_event("redline.editlevel",volume)!=VISE_OK){
+            Guard guard;dirty|=levelMask;pending.store(true);
+        }
+        mask&=~levelMask;
+    }
+    if(edited && g.host.emit_event("redline.editmix",levels)!=VISE_OK){
+        Guard guard;dirty|=edited;pending.store(true);
+    }
+    mask&=~mixMask;
     if(!mask)return;
     char storage[]="\"C0...................\"";
     static_assert(sizeof(storage)==switchCount+5);

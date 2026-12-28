@@ -1,4 +1,4 @@
-# Redline Suite 1.0.7 (zh-CN) installer script (Windows PowerShell 5.1+ / PowerShell 7+)
+# Redline Suite 1.0.9 (zh-CN) installer script (Windows PowerShell 5.1+ / PowerShell 7+)
 # Installs Release artifacts (plugins\Spool.asi, plugins\EngineToneMotion.asi, plugins\Spool.ini,
 # scripts\Redline.luau, scripts\EngineTone.luau, scripts\Overrun.luau) into the target game folder.
 # Preserves custom user values in plugins\Spool.ini unless -ForceIni is passed (or upgrades comments
@@ -133,14 +133,20 @@ foreach ($scriptName in @("Redline.luau", "EngineTone.luau", "Overrun.luau")) {
     Write-Host "[Installed] scripts\$scriptName ($((Get-Item -LiteralPath $dstScript).Length) B)"
 }
 
-# 4. Read-only audio bank sanity check
+# 4. Read-only audio bank sanity check (Redline 1.0.9 expects 5351 WAV + 13 BIN in EngineToneAudio, 2246 WAV in OverrunAudio)
 $EngineAudioDir = Join-Path $TargetScripts "EngineToneAudio"
 $OverrunAudioDir = Join-Path $TargetScripts "OverrunAudio"
-$engineCount = if (Test-Path -LiteralPath $EngineAudioDir) { @(Get-ChildItem -LiteralPath $EngineAudioDir -Filter "*.wav" -File).Count } else { 0 }
-$overrunCount = if (Test-Path -LiteralPath $OverrunAudioDir) { @(Get-ChildItem -LiteralPath $OverrunAudioDir -Filter "*.wav" -File).Count } else { 0 }
+$expectedEngineWav = 5351
+$expectedEngineBin = 13
+$expectedOverrunWav = 2246
+$engineWavCount = if (Test-Path -LiteralPath $EngineAudioDir) { @(Get-ChildItem -LiteralPath $EngineAudioDir -Filter "*.wav" -File).Count } else { 0 }
+$engineBinCount = if (Test-Path -LiteralPath $EngineAudioDir) { @(Get-ChildItem -LiteralPath $EngineAudioDir -Filter "*.bin" -File).Count } else { 0 }
+$overrunWavCount = if (Test-Path -LiteralPath $OverrunAudioDir) { @(Get-ChildItem -LiteralPath $OverrunAudioDir -Filter "*.wav" -File).Count } else { 0 }
 
-if ($engineCount -eq 5274 -and $overrunCount -eq 510) {
-    Write-Host "[Verified] Audio banks intact: EngineToneAudio $engineCount/5274, OverrunAudio $overrunCount/510"
+if ($engineWavCount -eq $expectedEngineWav -and $engineBinCount -eq $expectedEngineBin -and $overrunWavCount -eq $expectedOverrunWav) {
+    Write-Host "[Verified] Audio banks intact (1.0.9): EngineToneAudio $engineWavCount/$expectedEngineWav WAV + $engineBinCount/$expectedEngineBin BIN, OverrunAudio $overrunWavCount/$expectedOverrunWav WAV"
+} elseif ($engineWavCount -eq 5274 -and $engineBinCount -eq 0 -and $overrunWavCount -eq 510) {
+    Write-Warning "Detected legacy Redline 1.0.7 audio banks (EngineToneAudio $engineWavCount/$expectedEngineWav WAV + $engineBinCount/$expectedEngineBin BIN, OverrunAudio $overrunWavCount/$expectedOverrunWav WAV). Plugins and scripts were deployed, but install Redline-1.0.9-FULL.zip audio libraries for the 1.0.8/1.0.9 reworked engines, Elegy R34, and expanded pops."
 } else {
-    Write-Warning "Audio banks incomplete (EngineToneAudio $engineCount/5274, OverrunAudio $overrunCount/510). Install Redline 1.0.7 FULL audio archive if sounds are missing."
+    Write-Warning "Audio banks incomplete for Redline 1.0.9 (EngineToneAudio $engineWavCount/$expectedEngineWav WAV + $engineBinCount/$expectedEngineBin BIN, OverrunAudio $overrunWavCount/$expectedOverrunWav WAV). Install Redline-1.0.9-FULL.zip audio libraries if sounds are missing."
 }

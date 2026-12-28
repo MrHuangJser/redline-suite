@@ -1,4 +1,4 @@
-// Redline Automotive Overhaul 1.0.7 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
+// Redline Automotive Overhaul 1.0.9 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
 // Official author: ywsav. No reuploads, edits for release, or reuse in other mods without permission. See LICENSE.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -13,12 +13,17 @@
 #include <cstring>
 #include <string>
 #include <string_view>
+#include <vector>
+#include "suite_volume.hpp"
 #include "assets.hpp"
 namespace {
 vise::Host host{nullptr};
 vise_handle_t sub{};
 HANDLE done=nullptr,wake=nullptr,thread=nullptr,once=nullptr;
 std::atomic<unsigned long long> signal{0};
+// 1..8 use bits 4..16 for electric speed. Only marker 15 carries extended engine IDs.
+inline unsigned decodeRoute(uint64_t v){return (v&15u)==15u?unsigned((v>>4)&255u):unsigned(v&15u);}
+inline unsigned encodeRoute(unsigned id){return id>=15u?15u|(id<<4):id;}
 std::atomic<int> requested{-1};
 std::atomic<bool> evIntake{false}; // controller writes, audio worker reads once per buffer
 std::wstring root;
@@ -177,11 +182,46 @@ struct Synth {
  }
 };
 
+#include "running.hpp"
 void VISE_CALL receive(void*,vise_str_view_t,vise_str_view_t payload){
  if(!payload.data||payload.len>64||!payload.len)return;
+ if((payload.len==3||payload.len==5) && suite_volume::accept({payload.data,payload.len},true))return;
  char msg[66]{};memcpy(msg,payload.data,payload.len);
  const char* p=msg+(msg[0]=='"');
  unsigned id=0,v=0,t=0,b=0,c=0;
+ if(*p=='R' && vise_handle_valid(race::tick)){
+  std::string_view cmd(p);
+  if(cmd.back()=='"')cmd.remove_suffix(1);
+  unsigned kind=cmd=="R"?9:cmd=="R10"?10:cmd=="R11"?11:cmd=="R12"?12:cmd=="R13"?13:cmd=="R14"?14:cmd=="R15"?15:cmd=="R16"?16:cmd=="R17"?17:cmd=="R18"?18:cmd=="R19"?19:cmd=="R20"?20:cmd=="R21"?21:cmd=="R22"?22:cmd=="R23"?23:cmd=="R24"?24:cmd=="R25"?25:cmd=="R26"?26:cmd=="R27"?27:cmd=="R28"?28:cmd=="R29"?29:cmd=="R30"?30:cmd=="R31"?31:cmd=="R32"?32:cmd=="R33"?33:cmd=="R34"?34:0;
+  if(kind && !(kind==9||kind==10||kind==11||kind==12||kind==13||kind==14||kind==15||kind==16||kind==18||kind==19||kind==23||kind==24||kind==28))return;
+  if(kind && race::ready.load()!=kind){
+   race::roomRoute.store(0);
+   race::control.store(0);
+   requested.store(-1);
+   signal.store((uint64_t(GetTickCount())<<32)|encodeRoute(kind));
+   SetEvent(wake);
+  }
+  return;
+ }
+ if(*p=='Q'){
+  unsigned q=0;
+  if(sscanf(p+1,"%u",&q)==1 && (!q || q==race::ready.load()))race::roomRoute.store(q);
+  return;
+ }
+ if(*p=='T'){
+  int side=0;
+  unsigned kind=9;
+  if(sscanf(p+1,"%u %u %u %u %d %u",&v,&t,&b,&c,&side,&kind)<4||
+     kind<9||kind>34||race::ready.load()!=kind||
+     v<150||v>12000||t>100||b>720||(c>2u && !(kind==16 && c>=4 && c<=6)))return;
+  race::camIdle.store(kind==16 && c>=4,std::memory_order_relaxed);c&=3u;
+  race::glassGap.store(c==2,std::memory_order_relaxed);if(c==2)c=1;
+  race::pan.store(c?0:std::clamp(side,-45,45));
+  auto stamp=uint64_t(GetTickCount())<<32;
+  race::control.store(stamp|(c<<31)|(b<<21)|(t<<14)|v);
+  signal.store(stamp|encodeRoute(kind));
+  return;
+ }
  if(*p=='A'){
   std::string_view command(msg,payload.len);
   if(command.size()==4 && command.front()=='"' && command.back()=='"')command=command.substr(1,2);
@@ -189,12 +229,13 @@ void VISE_CALL receive(void*,vise_str_view_t,vise_str_view_t payload){
   return;
  }
  if(*p=='W' && sscanf(p+1,"%u",&id)==1 && id<std::size(assets)){
+  race::control.store(0);
   signal.store(0);requested.store(int(id));SetEvent(wake);return;
  }
- if(*p=='S'){signal.store(0);requested.store(-1);SetEvent(wake);return;}
+ if(*p=='S'){race::roomRoute.store(0);race::control.store(0);signal.store(0);requested.store(-1);SetEvent(wake);return;}
  if(*p!='E'||sscanf(p+1,"%u %u %u %u %u",&id,&v,&t,&b,&c)!=5||
    !id||id>8||v>8191||t>100||b>100||c>1)return;
- requested.store(-1);
+ race::control.store(0);requested.store(-1);
  signal.store((uint64_t(GetTickCount())<<32)|(c<<31)|(b<<24)|(t<<17)|(v<<4)|id);SetEvent(wake);
 }
 void warm(int id){
@@ -213,14 +254,46 @@ void warm(int id){
 }
 
 constexpr int kFrames = 480, kBuffers = 3;
+static void warmDelivery(unsigned token){
+    if(token<9 || token>34)return;
+    std::wstring key=token>=15?race::fleet::defs[token-15].file:
+      token==9?L"huracan":token==10?L"aventador":token==11?L"rb26":
+      token==12?L"carrera":token==13?L"demon":L"demonb";
+    if(token>=15){
+        const auto sep=key.find(L"_rst_run");
+        if(sep==std::wstring::npos)return;
+        key.resize(sep);
+    }
+    char cache[16384];
+    for(auto tail:{L"_out_lift.wav",L"_out_catch.wav",L"_in_lift.wav",L"_in_catch.wav"}){
+        if(decodeRoute(signal.load())!=token || WaitForSingleObject(done,0)!=WAIT_TIMEOUT)return;
+        auto path=root+L"five_"+key+tail;
+        HANDLE f=CreateFileW(path.c_str(),GENERIC_READ,
+            FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+        if(f==INVALID_HANDLE_VALUE)continue;
+        DWORD got=0;
+        for(int i=0;i<8;i++){
+            if(!ReadFile(f,cache,sizeof(cache),&got,nullptr) || got!=sizeof(cache))break;
+            if(decodeRoute(signal.load())!=token || WaitForSingleObject(done,0)!=WAIT_TIMEOUT)break;
+        }
+        CloseHandle(f);
+    }
+}
 struct Player final : IXAudio2VoiceCallback, IXAudio2EngineCallback {
+    unsigned running=0;
+    race::Bank bank;
+    suite_volume::Glide glide;
+    race::Voice motor;
     Synth synth;
     float buf[kBuffers][kFrames*2]{};
     int next=0;
     IXAudio2SourceVoice* voice=nullptr;
     std::atomic<bool> lost{false};
     void fill(){
-        float* b=buf[next];synth.render(b,kFrames,signal.load(),GetTickCount());
+        float* b=buf[next];
+        if(running)motor.render(bank,b,kFrames,race::control.load(),GetTickCount());
+        else synth.render(b,kFrames,signal.load(),GetTickCount());
+        glide.apply(b,kFrames,running!=0);
         XAUDIO2_BUFFER x{};
         x.AudioBytes = sizeof(buf[0]);
         x.pAudioData = reinterpret_cast<const BYTE*>(b);
@@ -264,15 +337,19 @@ const char* play(Player& p) {
         if (FAILED(p.voice->Start(0))) failed = "the voice did not start";
         else {
             DWORD idleAt=GetTickCount();
+            if(p.running){race::ready.store(p.running);if(p.running!=11)warmDelivery(p.running);}
             while(!p.lost && WaitForSingleObject(done,35)==WAIT_TIMEOUT){
                 auto bits=signal.load();
                 DWORD now=GetTickCount();
+                unsigned token=decodeRoute(bits);
+                if(token && (token>=9?token:0)!=p.running)break;
                 if((bits&15) && DWORD(now-DWORD(bits>>32))<340)idleAt=now;
                 else if(requested.load()>=0 || DWORD(now-idleAt)>1100)break;
             }
         }
     }
     // Destroying a voice waits for its callback, so nothing runs in this module afterwards.
+    if(p.running)race::ready.store(0);
     if (p.voice) (void)p.voice->Stop(0), p.voice->DestroyVoice();
     p.voice = nullptr;
     if (master) master->DestroyVoice();
@@ -287,15 +364,28 @@ DWORD WINAPI run(void*){
  while(WaitForMultipleObjects(2,handles,FALSE,INFINITE)==WAIT_OBJECT_0+1){
   int id=requested.load();
   if(id>=0){warm(id);continue;}
-  if(!(signal.load()&15))continue;
+  unsigned token=decodeRoute(signal.load());
+  if(!token || token>34)continue;
   Player p;
+  p.running=token>=9?token:0;
+  if(p.running){
+   race::control.store(0);
+   const wchar_t* file=token>=15?race::fleet::defs[token-15].file:token==9?L"huracan_rst_run4.bin":token==10?L"aventador_rst_run4.bin":token==14?L"demonb_rst_run4.bin":token==13?L"demon_rst_run4.bin":token==12?L"carrera_rst_run4.bin":L"rb26_oflu9.bin";
+   if(!p.bank.load(root+file,token)){
+    host.log(VISE_LOG_WARN,"[EngineToneMotion] RST bank missing or invalid, retaining VISE loops");
+    WaitForSingleObject(done,1500);continue;
+   }
+   if(decodeRoute(signal.load())!=token)continue;
+  }
   auto err=play(p);
-  if(err){host.log(VISE_LOG_WARN,"[EngineToneMotion] EV output unavailable");WaitForSingleObject(done,2000);}
+  if(err){host.log(VISE_LOG_WARN,"[EngineToneMotion] output unavailable");WaitForSingleObject(done,2000);}
  }
  if(SUCCEEDED(com))CoUninitialize();return 0;
 }
 void release(){
+ if(vise_handle_valid(race::tick)){host.unregister_tick(race::tick);race::tick={};}
  if(vise_handle_valid(sub)){host.unsubscribe_event(sub);sub={};}
+ suite_volume::goal.store(0xAA);
  if(thread){SetEvent(done);WaitForSingleObject(thread,INFINITE);CloseHandle(thread);thread=nullptr;}
  for(auto h:{wake,done,once})if(h)CloseHandle(h);
  wake=done=once=nullptr;requested=-1;signal=0;evIntake=false;
@@ -303,7 +393,7 @@ void release(){
 } // namespace
 VISE_PLUGIN_ENTRY(const vise_host_api_v1* api, vise_plugin_info_v1* info){
  if(!api||!info)return VISE_ERR_INVALID_ARG;
- vise::fill_info(info,"EngineToneMotion","0.24.2","ywsav");info->abi_minor=5;
+ vise::fill_info(info,"EngineToneMotion","0.25.2-mini.1","ywsav");info->abi_minor=5;
  if(api->abi_major!=VISE_ABI_MAJOR||api->abi_minor<5||!api->subscribe_event||!api->unsubscribe_event)return VISE_ERR_ABI_MISMATCH;
  host=vise::Host(api);
  char key[70];snprintf(key,sizeof(key),"Local\\EngineToneMotion-%lu",GetCurrentProcessId());
@@ -318,7 +408,9 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* api, vise_plugin_info_v1* info){
  if(!done||!wake||host.subscribe_event("enginetone.motion",receive,nullptr,&sub)!=VISE_OK){release();return VISE_ERR_NOT_SUPPORTED;}
  thread=CreateThread(nullptr,0,run,nullptr,0,nullptr);
  if(!thread){release();return VISE_ERR_NOT_SUPPORTED;}
- host.log(VISE_LOG_INFO,"[EngineToneMotion] 0.24.2 ready, 149 warm sets / 8 electric profiles");
+ if(api->emit_event && api->register_tick && api->unregister_tick)
+  host.register_tick(race::beat,nullptr,&race::tick);
+ host.log(VISE_LOG_INFO,"[EngineToneMotion] 0.25.2-mini.1 ready, R34 test, 12 selected cars, OFLU only / 13 sound profiles / 8 electric profiles");
  return VISE_OK;
 }
 VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1*){release();}
