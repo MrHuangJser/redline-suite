@@ -1,6 +1,6 @@
--- Redline Automotive Overhaul 1.0.8 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
+-- Redline Automotive Overhaul 1.0.9 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
 -- Official author: ywsav. No reuploads, edits for release, or reuse in other mods without permission. See LICENSE.txt.
--- Redline suite 1.0.8 only
+-- Redline suite 1.0.9 only
 -- EngineTone 0.24.0: Hermes, Hustler, Sungrazer, Riata Classic, Patriot, Injection, Transient, Parkland, Bogan, Youga, Youga XL, Transgressor, Guardian TX2, Sandking XL, Kamacho, Shuttle, Bandito, Dominator Buggy, Moocher, Akane, Greta, Sojourn, Grouse, Impaler 80, Crawler, Bison 04, Walton, Rumpo, Speedo, Shifter, FCR 1000, Arcturus, Lasso, Primo, Ganado, Reclaimer (both), Devanity, Manana, Emperor, Tulip M-100, Burrito, Blista, Bison, Phoenix, Ruiner, Tulip, Picador, Stallion, Deviant, Buccaneer, Chino, Rancher, Rebel, Intruder, Penumbra, Hellion, Slamvan, Alvino V1, Carbon RS, Sovereign 107, Sanchez, Street Blazer, Manchez, Bison 3800, Sandking XT, Aleutian, Lowline, Montagne, Montagne Pickup, Stanier, Vamos, Yosemite, Bison 900, Bobcat XL, Montagne XL, Stanier 55, Thrax, Windsor Drop, XLS, Baller, Impaler SZ, Dominator Classic, Coquette Classic, Gauntlet Custom, Chavos XS, Asterope GZ, Riata, Stanier G2, Dorado, Allander, Mamba GT, Zorrusso, Baller ST-D, Landstalker XL, Granger, Granger 3600LX, Contender, Yosemite 1500, Bison 1800, Mesa, Buffalo, Penumbra FF, Feroci, Dominator, Comet, Jubilee, Animus, APOC, Gresley XT, PMP 700, Paragon, Cavalcade XL, Caracara 4x4, Infernus, Cheetah, Emerus, Itali RSX, Coquette, Dominator ASP, Schafter V12, Dubsta, Astron, Sultan, Sentinel Classic 2, Futo, Tailgater S, Drafter, V-STR, Jugular, Growler, Carbonizzare, Elegy, Sugoi, Schafter S, Rebla GTS, Banshee, Vitello, Cypher, Vectre, Tempesta, Toros, Buffalo (2019), Comet S2, FR36, Gauntlet Hellfire, Vigero ZX Convertible, Dominator GT and Coquette D10. Additive engine loop layer using VISE.
 -- Does not change game audio, Overrun, or Spool. No traffic scanning.
 local native = vise.native
@@ -11,6 +11,7 @@ local GAS_CONTROL = 0x5B9FD4E2
 local CAM_POS, CAM_ROT = "0xF467A691A6ACDFDF", "0xA7D6A859FDAD2D4A"
 local SEAT, TIMER, FADED = "0x8F49AC9944BF22DD", "0x582C0998B0981713", "0x20D007B80AB8D37F"
 local CONFIG = {
+    suiteGain = 1, masterGain = 1, partGain = 1, boundGain = 1, settleAt = 0,
     enabled = true,
     volume = 0.40, -- additive gain for EngineTone only
     insideGain = 0.76,
@@ -292,7 +293,7 @@ local models = {
         exhausts={[0xB613C3D8]="sport", [0x34CEB1BC]="sport", [0x50E6F638]="street"}},
     [modelKey("carbonizzare")] = {label="California 4.3", prefix="california_", startup=1.8, bands=bands(825,2100,4050,7500), level=.96,
         exhausts={[0x1366CCEC]="sport", [0xF107A16A]="sport", [0xE79D8E96]="street"}},
-    [modelKey("elegy")] = {label="R32 GT-R", prefix="rb26_", fittedOnly=true, startup=1.8, bands=bands(900,2100,4700,7100), level=.96,
+    [modelKey("elegy")] = {pilotDefault=11, pilotTips={}, label="R34 GT-R V-Spec II", prefix="rb26_", fittedOnly=true, startup=1.8, bands=bands(900,2100,4700,7100), level=.96,
         exhausts={[0xBE21DA9C]="sport", [0xA2B823CD]="sport", [0x11B61978]="street"}},
     [modelKey("sugoi")] = {pilotDefault=24, pilotTips={[0x0A11ABB8]=24,[0x9B71CC4A]=24}, label="Civic Type R", prefix="fk8_", startup=1.6, bands=bands(900,2700,3900,6300), level=.96,
         exhausts={[0x0A11ABB8]="sport", [0xF9E68A3E]="sport", [0x9B71CC4A]="street"}},
@@ -402,7 +403,7 @@ local rst={formats={[25]="T%d %d %d %d %d 25",[26]="T%d %d %d %d %d 26",[27]="T%
     huracan_=9,aventador_=10,rb26_=11,carrera_=12,demon_=13,ready=0,probe=0,
     [9]="Tempesta RST active, 16 pull / 17 coast",
     [10]="Vitello SVJ 63 active, 15 pull / 15 coast / 15 part",
-    [11]="Elegy pair.1 RST active, 16 pull / 16 coast",
+    [11]="Elegy R34 OFLU only active, 16 pull / 16 coast",
     [12]="Comet S2 992 GT3 RS active, 15 pull / 13 coast",
     [14]="Gauntlet Hellfire Demon Sash FH6 active, 8 pull / 7 coast",
     [13]="Gauntlet Hellfire Demon RST active, 11 pull / 14 coast"}
@@ -514,6 +515,7 @@ local function resetDelivery()
     edge, loadAt, peak, lastMS = nil,nil,0,0
 end
 local function delivery(car, rpm, ms, info, sig)
+    if info.pilot==11 then return end -- No synthetic start or lift overlays on the R34 bank.
     if edge and now >= edgeEnd then edge = nil end
     if type(ms) ~= "number" or ms <= lastMS or ms-lastMS > 250 then resetDelivery() end
     if type(ms) ~= "number" then return end
@@ -556,7 +558,7 @@ local function delivery(car, rpm, ms, info, sig)
     local path="EngineToneAudio/"..accentPrefix..view.."_"..kind..".wav"
     local began=audioClock()
     if info.pilot then path="EngineToneAudio/five_"..(info.pilot==14 and "demonb_" or accentPrefix)..view.."_"..kind..".wav" end
-    local ok,id=pcall(audio.play_at,path,x,y,z,{volume=gain*(kind=="lift" and .56 or .46),near=CONFIG.near,far=CONFIG.far})
+    local ok,id=pcall(audio.play_at,path,x,y,z,{volume=CONFIG.suiteGain*gain*(kind=="lift" and .56 or .46),near=CONFIG.near,far=CONFIG.far})
     local cost=(audioClock()-began)*1000
     if ok and type(id)=="number" then
         edge,edgeEnd,edgeReady=id,now+(kind=="lift" and .44 or .22),now+(kind=="lift" and .66 or .38)
@@ -610,6 +612,7 @@ end
 -- A recent run on the same handle is a proxy, not an engine temperature reading.
 local recentPilot = {car=nil, since=0, last=0}
 local function playStart(car, info, inside, sig)
+    if info.pilot==11 then return end -- No synthetic start or lift overlays on the R34 bank.
     local speed = read("ENTITY::GET_ENTITY_SPEED", "h->f32", car)
     if type(speed) ~= "number" or speed < 0 or speed > 1.5 then return end
     local x,y,z = acousticPoint(car,info,true)
@@ -625,7 +628,7 @@ local function playStart(car, info, inside, sig)
     local path = "EngineToneAudio/" .. vehicle.prefix .. info.exhaust .. "_" .. view .. "_start.wav"
     local began = audioClock and audioClock()
     if info.pilot then path="EngineToneAudio/five_"..(info.pilot==14 and "demonb_" or vehicle.prefix=="" and "fr36_" or vehicle.prefix)..view.."_start.wav" end
-    local ok,id = pcall(audio.play_at, path, x,y,z, {volume=gain, near=CONFIG.near, far=CONFIG.far})
+    local ok,id = pcall(audio.play_at, path, x,y,z, {volume=CONFIG.suiteGain*gain, near=CONFIG.near, far=CONFIG.far})
     if ok and type(id) == "number" then
         startVoice, startEnd, startLock = id, now + vehicle.startup, now + vehicle.startup + .5
         local ms = began and (audioClock() - began) * 1000 or nil
@@ -731,7 +734,7 @@ local function start(car, info, inside, signature)
     local began = audioClock and audioClock()
     local ok, id = pcall(audio.engine_bind, car, {
         loops = loops, throttle_control = GAS_CONTROL,
-        volume = gain, near = CONFIG.near, far = CONFIG.far,
+        volume = CONFIG.suiteGain * gain, near = CONFIG.near, far = CONFIG.far,
     })
     if not ok or type(id) ~= "number" then
         failed += 1
@@ -740,6 +743,7 @@ local function start(car, info, inside, signature)
         return
     end
     local ms = began and (audioClock() - began) * 1000 or nil
+    CONFIG.boundGain=CONFIG.suiteGain
     bindId, activeCar, activeSignature, failed = id, car, signature, 0
     activeInside = inside
     local view = open and "in-door" or glass and "in-glass" or perspective
@@ -765,6 +769,29 @@ local function reportCost()
 end
 local suiteIce,suiteStart,suiteEdge,suiteEv=true,true,true,true
 if vise.events and vise.events.on and vise.events.emit then
+    local function updateVolume()
+        local value=CONFIG.masterGain*CONFIG.partGain
+        if CONFIG.suiteGain==value then return end
+        CONFIG.suiteGain=value
+        -- The continuous Motion renderer glides independently, even through mute.
+        -- Legacy VISE voices only accept gain on bind. Coalesce while scrubbing.
+        CONFIG.settleAt=now+.30
+        if value==0 then
+            if bindId then unbind() end
+            cancelStart()
+            resetDelivery()
+        end
+    end
+    vise.events.on("redline.level",function(v)
+        if type(v)~="string" or not v:match("^[0-9A]$") then return end
+        CONFIG.masterGain=tonumber(v,16)/10
+        updateVolume()
+    end)
+    vise.events.on("redline.mix",function(v)
+        if type(v)~="string" or #v~=8 or not v:match("^[01][01][0-9A]+$") then return end
+        CONFIG.partGain=tonumber(v:sub(3,3),16)/10
+        updateVolume()
+    end)
     vise.events.on("redline.options",function(bits)
         if type(bits)~="string" or #bits~=17 or bits:find("[^01]") then return end
         local function enabled(i) return bits:sub(i,i)=="1" end
@@ -863,7 +890,7 @@ vise.on_tick(function(dt)
             local pedal=raceUpdate(value)
             -- A short dip can disappear between the normal 100 ms vehicle checks.
             -- Reuse the motion sample. Only bring the full safety scan forward on recovery.
-            if suiteEdge and pedal and pedal>=.46 and loadAt and not startVoice and not edge
+            if suiteEdge and CONFIG.suiteGain>0 and pedal and pedal>=.46 and loadAt and not startVoice and not edge
                 and now>=edgeReady and now>=slowUntil and activeCar==currentCar and peak>=shiftRPM then
                 if value<trough then
                     trough,troughAt=value,lastMS
@@ -900,7 +927,7 @@ vise.on_tick(function(dt)
     end
     if not vehicle and not ev then return end
     if ev and not suiteEv then return end
-    if vehicle and not suiteIce and not suiteStart then return end
+    if vehicle and (not suiteIce and not suiteStart) then return end
     -- Verified MISC pause-state query, same bits as the installed Ober utility.
     local flags = read("MISC::_GET_PAUSE_STATE_FLAGS", "->i32")
     if type(flags) == "number" and bit32.band(flags,3) ~= 0 then suspend() return end
@@ -964,7 +991,7 @@ vise.on_tick(function(dt)
     local inside = read("CAMERA::_IS_IN_FULL_FIRST_PERSON_MODE","->b") == true
     if not inside then cabinAt = 0 end
     local sig = inside and cabinKey(car, profile) or profile.outsideKey
-    if ignition and not pendingStop then playStart(car, profile, inside, sig) end
+    if ignition and CONFIG.suiteGain>0 and not pendingStop then playStart(car, profile, inside, sig) end
     if profile.pilot then
         if recentPilot.car~=car or recentPilot.route~=profile.pilot or now-recentPilot.last>=120 then
             recentPilot.route=profile.pilot
@@ -1006,7 +1033,7 @@ vise.on_tick(function(dt)
         raceLive,activeCar,activeSignature,activeInside=race,car,sig,inside
         candidateSignature=nil
         if sentRoute~=race then raceUpdate(rpm) end
-        if suiteEdge and not startVoice and (now>=slowUntil or edge) then delivery(car,rpm,gameTime,profile,sig) end
+        if suiteEdge and CONFIG.suiteGain>0 and not startVoice and (now>=slowUntil or edge) then delivery(car,rpm,gameTime,profile,sig) end
         if not reportAt then reportAt=now+15 elseif now>=reportAt then reportAt=now+60 pcall(reportCost) end
         return
     end
@@ -1020,10 +1047,15 @@ vise.on_tick(function(dt)
         raceProbe=now+5
     end
     if profile.pilot then return end
+    if CONFIG.suiteGain==0 then return end
     if activeCar == car and activeSignature == sig and bindId ~= nil then
+        if CONFIG.boundGain~=CONFIG.suiteGain and now>=CONFIG.settleAt and now>=retryAt then
+            start(car,profile,inside,sig)
+            return
+        end
         candidateSignature = nil
         if audioClock and not startVoice and (now>=slowUntil or edge) then
-            if suiteEdge then delivery(car,rpm,gameTime,profile,sig) end
+            if suiteEdge and CONFIG.suiteGain>0 then delivery(car,rpm,gameTime,profile,sig) end
         end
         if reportAt == nil then
             reportAt = now + 15
@@ -1047,4 +1079,4 @@ vise.on_tick(function(dt)
     if now - candidateSince < delay or now < retryAt or failed >= 3 then return end
     start(car, profile, inside, sig)
 end)
-log("0.25.2-mini.1 ready; 149 combustion, 8 electric routes; FR36, Demon, ZL1, Mustang GT, C8, Charger 392, Carrera S, M2, RC F, Huracan, Urus, R32 GT-R, Civic Type R, E63 S, X5 M, Viper, Aventador SV, RS3, RS5, CTS-V, Project 8, Cayman S, California, W212 E63, G63, Macan Turbo, IS300, E30 M3, AE86, Diablo, F512 M, Senna, SF90, C7, Cobra R, M6, Durango, 300C, Continental GT, Escalade ESV, Raptor, Eclipse, Aristo, S197, Carrera 3.2, Cullinan, A7, Zerouno, P530, Navigator L, Suburban, LTZ, Tundra, Silverado, Ram 1500, Wrangler JK, Charger RT, Divo W16, Dawn V12, GLS 550, Range Rover Sport 5.0, Impala SS LT1, Mustang 289, Sting Ray 327, Challenger 440, Accord J35, Bronco 2.7, Crown Victoria 4.6, Durango 5.9, RAV4 2.5, Daytona Coupe 289, Expedition 3.5, Taurus 3.5, Explorer Sport 3.5, Sport Trac 4.6, Crown Victoria 98, Nova 350, C10 350, Ram 5.9, C20 454, Explorer XLT 4.0, Crown Victoria 272, Panigale V4, Ninja ZX10R, Road King 107, YZ450F, Raptor 700, WR450F, Cummins 6.7, Power Stroke 6.7, Firebird 400, Trans Am 305, Chevelle 350, El Camino 350, 442 400, Javelin 401, Riviera 425, Continental 430, K10 350, Hilux 22R, Q45 VK45DE, Eclipse GT 6G75, Patrol TB42, F100 Y-block 272, Camry 3.0 1MZ-FE, Mark VIII 4.6, Reatta 3800, Seville STS 4.6, Ranchero 351C, F250 390 FE, Ranger 2.3, Eldorado 390, Eldorado 425, Fleetwood HT4100, Malibu 305, Express 5.7, CRX Si 1.5, Ram 5.9 12V, Sonic 1.4T, Jetta 1.4 TSI, Caravan 3.6, Skylark 3300, Impala 305, Scrambler 258, Cummins 5.9 CR, S10 2.8, Econoline 5.4, Express 6.0, Transit 3.5 EB, R nineT boxer, Mercury flathead, Deuce flathead, Comet 170, Bronco 302, H1 6.2 diesel, Baja 1600, Regal 2.0T, Kingswood 400, Stratus 2.7, Tradesman 318, Maxi 360, Cougar 289, F650 6.7, F250 6.7, Crew Chief 3.6, Transit 3.7, Buggy 1600, Mustang Baja 289, Southwind 454")
+log("0.25.2-mini.1 ready; 149 combustion, 8 electric routes; FR36, Demon, ZL1, Mustang GT, C8, Charger 392, Carrera S, M2, RC F, Huracan, Urus, R34 GT-R, Civic Type R, E63 S, X5 M, Viper, Aventador SV, RS3, RS5, CTS-V, Project 8, Cayman S, California, W212 E63, G63, Macan Turbo, IS300, E30 M3, AE86, Diablo, F512 M, Senna, SF90, C7, Cobra R, M6, Durango, 300C, Continental GT, Escalade ESV, Raptor, Eclipse, Aristo, S197, Carrera 3.2, Cullinan, A7, Zerouno, P530, Navigator L, Suburban, LTZ, Tundra, Silverado, Ram 1500, Wrangler JK, Charger RT, Divo W16, Dawn V12, GLS 550, Range Rover Sport 5.0, Impala SS LT1, Mustang 289, Sting Ray 327, Challenger 440, Accord J35, Bronco 2.7, Crown Victoria 4.6, Durango 5.9, RAV4 2.5, Daytona Coupe 289, Expedition 3.5, Taurus 3.5, Explorer Sport 3.5, Sport Trac 4.6, Crown Victoria 98, Nova 350, C10 350, Ram 5.9, C20 454, Explorer XLT 4.0, Crown Victoria 272, Panigale V4, Ninja ZX10R, Road King 107, YZ450F, Raptor 700, WR450F, Cummins 6.7, Power Stroke 6.7, Firebird 400, Trans Am 305, Chevelle 350, El Camino 350, 442 400, Javelin 401, Riviera 425, Continental 430, K10 350, Hilux 22R, Q45 VK45DE, Eclipse GT 6G75, Patrol TB42, F100 Y-block 272, Camry 3.0 1MZ-FE, Mark VIII 4.6, Reatta 3800, Seville STS 4.6, Ranchero 351C, F250 390 FE, Ranger 2.3, Eldorado 390, Eldorado 425, Fleetwood HT4100, Malibu 305, Express 5.7, CRX Si 1.5, Ram 5.9 12V, Sonic 1.4T, Jetta 1.4 TSI, Caravan 3.6, Skylark 3300, Impala 305, Scrambler 258, Cummins 5.9 CR, S10 2.8, Econoline 5.4, Express 6.0, Transit 3.5 EB, R nineT boxer, Mercury flathead, Deuce flathead, Comet 170, Bronco 302, H1 6.2 diesel, Baja 1600, Regal 2.0T, Kingswood 400, Stratus 2.7, Tradesman 318, Maxi 360, Cougar 289, F650 6.7, F250 6.7, Crew Chief 3.6, Transit 3.7, Buggy 1600, Mustang Baja 289, Southwind 454")

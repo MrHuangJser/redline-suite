@@ -1,4 +1,4 @@
-// Redline Automotive Overhaul 1.0.8 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
+// Redline Automotive Overhaul 1.0.9 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
 // Official author: ywsav. No reuploads, edits for release, or reuse in other mods without permission. See LICENSE.
 // Spool - turbo and supercharger sound for GTA VI 1.0.2.1 (offline story mode). Native audio renderer for Overrun downshifts.
 // Copyright (C) 2026 ywsav.
@@ -23,6 +23,7 @@
 #include <map>
 #include <string>
 
+#include "suite_volume.hpp"
 #include "cars.hpp"
 
 #define SPOOL_VERSION "0.35-blend.2"
@@ -52,7 +53,7 @@ struct Settings {
 struct State {
     vise::Host host{nullptr};
     vise_handle_t tick{}, modeSub{}, redSub{};
-    std::atomic<unsigned> suite{31};
+    std::atomic<unsigned> suite{31}, trims{0xAAAA};
     std::atomic<uint64_t> nitrousUntil{0};
     std::atomic<uint32_t> nitrousCar{0};
     std::atomic<uint64_t> quietUntil{0};
@@ -151,6 +152,7 @@ struct Player final : IXAudio2VoiceCallback, IXAudio2EngineCallback {
     const RevSource* bank = nullptr;
     Mixer mix;
     float buf[kBuffers][kFrames * 2]{};
+    suite_volume::Glide glide;
     int next = 0;
     IXAudio2SourceVoice* voice = nullptr;
     std::atomic<bool> lost{false};
@@ -161,6 +163,7 @@ struct Player final : IXAudio2VoiceCallback, IXAudio2EngineCallback {
             mix.in = g.shared;
             mix.lv = g.set.lv;
             mix.suite = g.suite.load(std::memory_order_relaxed);
+            mix.trims = g.trims.load(std::memory_order_relaxed);
             lastUpdate = g.shared_at;
             ReleaseSRWLockShared(&g.lock);
         } else g.late++;
@@ -181,6 +184,7 @@ struct Player final : IXAudio2VoiceCallback, IXAudio2EngineCallback {
         mix.nosRequest=!mute && now<g.nitrousUntil.load(std::memory_order_acquire)
           && mix.in.car==g.nitrousCar.load(std::memory_order_relaxed);
         mix.renderDevice(b, kFrames, mute);
+        glide.apply(b,kFrames);
         if (!mute && mix.rev.events > before && nextSource) {
             // Publish one compact timestamp. Host events stay on the script thread.
             const auto& cfg=*nextSource->profile;
@@ -334,18 +338,18 @@ DWORD WINAPI worker(void*) {
     logf(readyRst==5?VISE_LOG_INFO:VISE_LOG_WARN,"Tempesta RST race exhaust: %d/5 transitions loaded",readyRst);
     pairshift::Bank pairs[5+std::size(pairshift::fleet::defs)];
     for(int i=0;i<5;++i){
-        if(i==1)continue; // R32 remains on the standard rev-match source.
+        // The Elegy uses the same RB26 pull and coast as Motion.
         const auto* cfg=i>=3?&demonShift:i==2?&carreraShift:i?&rb26Shift:&aventadorShift;
         int slot=i==4?shiftSlot(0x1E4C5B339626C217ULL,0xE6345A8E,4):i==3?shiftSlot(0x1E4C5B339626C217ULL,0x24C64F26,4):i==2?shiftSlot(0xF061C09618DF81F2ULL,0x4B78B8B3,4):i?shiftSlot(0xD3A19CECE719C563ULL,0x11B61978,2):shiftSlot(0xB6D4DCD1E5ACCBE0ULL,0x18AE793F,4);
         std::wstring path(g.ini);
         path.resize(path.find_last_of(L"\\/"));
         path+=L"\\..\\scripts\\EngineToneAudio\\";
-        path+=i==4?L"demonb_rst_run4.bin":i==3?L"demon_rst_run4.bin":i==2?L"carrera_rst_run4.bin":i?L"rb26_rst_run4.bin":L"aventador_rst_run4.bin";
+        path+=i==4?L"demonb_rst_run4.bin":i==3?L"demon_rst_run4.bin":i==2?L"carrera_rst_run4.bin":i?L"rb26_oflu9.bin":L"aventador_rst_run4.bin";
         const bool ok=slot>=0 && slot<loopCount && bank[slot].frames && bank[slot].profile==cfg &&
                       pairs[i].load(_wfopen(path.c_str(),L"rb"),i);
         if(ok)bank[slot].paired=&pairs[i];
         logf(ok?VISE_LOG_INFO:VISE_LOG_WARN,"%s slot %d: %s",cfg->label,slot,
-               ok?(i==4?"Sash Demon pull and coast ready":i==3?"HEMI pull and coast ready":i==2?"992 GT3 RS pull and coast ready":i?"RST pull and coast ready":"SVJ 63 pull and coast ready"):"bank missing or invalid, using original shift");
+               ok?(i==4?"Sash Demon pull and coast ready":i==3?"HEMI pull and coast ready":i==2?"992 GT3 RS pull and coast ready":i?"OFLU pull and coast ready":"SVJ 63 pull and coast ready"):"bank missing or invalid, using original shift");
     }
     static_assert(loopCount==247+std::size(pairshift::fleet::defs));
     for(int i=0;i<int(std::size(pairshift::fleet::defs));++i){
@@ -667,11 +671,27 @@ void read_game() {
 // Overrun owns enablement and pop eligibility. Announce the active car on
 // change, including after either component reloads. No events per audio sample.
 #include "redline_pause.hpp"
+#include "volume_request.hpp"
 void VISE_CALL redline(void*,vise_str_view_t,vise_str_view_t data) {
     if(!data.data)return;
     std::string_view msg(data.data,data.len);
+    if((msg.size()==2 || msg.size()==4) && suite_volume::accept(msg,false)){
+        volume_request::offer();
+        return;
+    }
+    if(msg.size()==17 || msg.size()==19)volume_request::ack(msg);
     if(msg.size()==8 && msg.front()=='"' && msg.back()=='"')msg=msg.substr(1,6);
     if(msg.size()>=3 && msg.front()=='"' && msg.back()=='"' && msg[1]=='N') msg=msg.substr(1,msg.size()-2);
+    if(msg.size()==7 && msg.front()=='"' && msg.back()=='"')msg=msg.substr(1,5);
+    if(msg.size()==5 && msg[0]=='V'){
+        unsigned trim=0;
+        for(char c:msg.substr(1)){
+            if((c<'0'||c>'9') && c!='A')return;
+            trim=trim*16+unsigned(c=='A'?10:c-'0');
+        }
+        g.trims.store(trim,std::memory_order_relaxed);
+        return;
+    }
     if(msg=="N0"){g.nitrousUntil.store(0);return;}
     if(msg.size()==17 && msg[0]=='N'){
         uint64_t key=0;
@@ -800,6 +820,7 @@ void find_ini() {
     std::wstring s(p);
     s = s.substr(0, s.find_last_of(L"\\/"));
     if (const size_t cut = s.find_last_of(L"\\/"); cut != std::wstring::npos && s.substr(cut + 1) == L".vise-hot") s = s.substr(0, cut);
+    volume_request::begin(s);
     s += L"\\Spool.ini";
     wcsncpy(g.ini, s.c_str(), MAX_PATH - 1);
 }
@@ -842,7 +863,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
     find_ini();
     g.set = read_settings();
     g.stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    g.nitrousUntil.store(0); g.quietUntil.store(0); g.suite.store(31);
+    g.nitrousUntil.store(0); g.quietUntil.store(0); g.suite.store(31); g.trims.store(0xAAAA); suite_volume::goal.store(0xAA);
     if(g.host.subscribe_event("redline.boost",redline,nullptr,&g.redSub)!=VISE_OK)
         logf(VISE_LOG_WARN,"Redline suite control link unavailable");
     else panel::init(host);

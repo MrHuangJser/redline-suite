@@ -1,4 +1,4 @@
-// Redline Automotive Overhaul 1.0.8 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
+// Redline Automotive Overhaul 1.0.9 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
 // Official author: ywsav. No reuploads, edits for release, or reuse in other mods without permission. See LICENSE.
 // Spool - turbo and supercharger sound, made live. No game or Windows code in here, so it also runs in the offline tests.
 // Copyright (C) 2026 ywsav.
@@ -856,7 +856,7 @@ inline constexpr ShiftProfile urusShift{
     245,315,385,480,150,200,525,635,1600.f,215.f,.07f,true,3.26f};
 // R32 5MT. 22PS8PKJdWM 44.70 / 58.34: broad rise to 155 Hz, then 145.
 inline constexpr ShiftProfile rb26Shift{
-    carKey(0xD3A19CECE719C563ULL),"R32",4700,.95f,2100,330,.125f,.065f,
+    carKey(0xD3A19CECE719C563ULL),"Elegy R34 OFLU",4700,.95f,2100,330,.125f,.065f,
     310,365,465,535,195,240,575,675,1700.f,230.f,.07f,true,5.38f};
 // FK8 rev-match. Ip2PXmijEE4 194.17: 105-135-130 Hz. e6UAl21YKJs 3.72.
 inline constexpr ShiftProfile fk8Shift{
@@ -2008,19 +2008,21 @@ struct Nitrous {
 struct Mixer {
     Nitrous nitrous{};
     bool flowing=false,nosRequest=false;
-    unsigned suite=31;
+    unsigned suite=31, trims=0xAAAA;
+    float blipTrim=1;
     float induction=1, release=1, flutterGain=1;
     void suiteMix(Levels& l) {
         // Audio block glide. Never change the user's INI or attenuate rev matching.
         const bool turbo=is_turbo(static_cast<Kind>(in.kind));
-        const auto fade=[](float& value,bool on){
-            const float target=on?1.f:0.f;
+        const auto fade=[](float& value,float target){
             value+=(target-value)*glide(18.f);
             if(std::abs(target-value)<.0001f)value=target;
         };
-        fade(induction,(suite & (turbo?1u:4u))!=0);
-        fade(release,(suite & 2u)!=0);
-        fade(flutterGain,(suite & 16u)!=0);
+        auto trim=[this](unsigned shift){return .1f*float((trims>>shift)&15u);};
+        fade(induction,(suite & (turbo?1u:4u))?trim(turbo?12:8):0.f);
+        fade(release,(suite & 2u)?trim(4):0.f);
+        fade(flutterGain,(suite & 16u)?trim(4):0.f);
+        fade(blipTrim,trim(0));
         l.whistle*=induction; l.whine*=induction; l.whoosh*=induction;
         l.blowoff*=release; l.flutter*=flutterGain;
     }
@@ -2170,7 +2172,7 @@ struct Mixer {
                 ml=motorTwo.low*(1-cabin)*motorL;mr=motorTwo.low*(1-cabin)*motorR;
             }
             if (direct.active) {
-                const float a=direct.extra[at-1];
+                const float a=direct.extra[at-1]*blipTrim;
                 outletL=a*direct.left; outletR=a*direct.right;
             }
             const float wet = 0.105f * lv.echo * (1 - 0.8f * cabin);
@@ -2185,7 +2187,7 @@ struct Mixer {
             if (room.remaining) {
                 const float a=room.left[at-1], b=room.right[at-1];
                 const float mid=.5f*(a+b), side=.22f*(a-b);
-                const float wetGain=.5f*(g_l+g_r)*lv.volume;
+                const float wetGain=.5f*(g_l+g_r)*lv.volume*blipTrim;
                 reverbL=(mid+side)*wetGain; reverbR=(mid-side)*wetGain;
             }
             float left = std::tanh(l+reverbL), right = std::tanh(rr+reverbR);

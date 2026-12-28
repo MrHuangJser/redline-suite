@@ -1,6 +1,6 @@
--- Redline Automotive Overhaul 1.0.8 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
+-- Redline Automotive Overhaul 1.0.9 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
 -- Official author: ywsav. No reuploads, edits for release, or reuse in other mods without permission. See LICENSE.txt.
--- Redline Suite 1.0.8. Settings revision 5. VISE Extensions and VISE Plugins share one settings owner. No window, cursor or key bindings.
+-- Redline Suite 1.0.9. Settings revision 8. VISE Extensions and VISE Plugins share one settings owner. No window, cursor or key bindings.
 local bus,db=vise.events,vise.storage
 if not (bus and bus.on and bus.emit) then
     vise.log("[Redline] Event bus unavailable. Component defaults active.")
@@ -99,7 +99,53 @@ end
 local function refresh() send=true end
 bus.on("redline.request",refresh)
 bus.on("overrun.renderer",refresh)
-local function publish(bits)
+-- Keep the original toggle protocol intact. Each gain is 0..10, with A = approved mix.
+local mixKey,normal="redline.mix.v1","11AAAAAA"
+local titles={"Exhaust heat glow","Hot exhaust smoke","Engine and starts","Player pops","Turbo spool","Supercharger","Blow-off and flutter","Downshift blips"}
+local function valid(v) return type(v)=="string" and #v==8 and v:match("^[01][01][0-9A]+$") end
+local loaded,preset=pcall(function() return db.get(mixKey) end)
+local mix,saveMix=loaded and valid(preset) and preset or normal,false
+-- Volume is independent of Enable Redline, top speed, heat and the component mix.
+local levelKey="redline.level.v1"
+local readLevel,savedLevel=pcall(function() return db.get(levelKey) end)
+local level=readLevel and type(savedLevel)=="string" and savedLevel:match("^[0-9A]$") or "A"
+local saveLevel,resetId=false,nil
+local function levelLabel() return "Redline volume - "..(10*tonumber(level,16)).."%" end
+local function setLevel(v)
+    if type(v)~="string" or not v:match("^[0-9A]$") or level==v then return end
+    level,saveLevel,send,changed=v,true,true,true
+end
+bus.on("redline.editlevel",setLevel)
+bus.on("redline.resetvolume",function(id)
+    if type(id)~="string" or #id~=16 or not id:match("^[0-9A-F]+$") then return end
+    local ok,prior=pcall(function() return db.get("redline.lastVolumeReset") end)
+    if ok and prior==id then pcall(bus.emit,"redline.boost","K"..id) return end
+    level,saveLevel,resetId="A",true,id
+    mix,saveMix,changed,send=mix:sub(1,2).."AAAAAA",true,true,true
+end)
+local function setMix(i,v)
+    if mix:sub(i,i)==v then return end
+    mix=mix:sub(1,i-1)..v..mix:sub(i+1)
+    changed,send,saveMix=true,true,true
+end
+local function mixLabel(i)
+    return titles[i].." volume - "..tostring(tonumber(mix:sub(i,i),16)*10).."%"
+end
+bus.on("redline.editmix",function(v)
+    if type(v)~="string" or #v~=8 or not v:match("^[01.][01.][0-9A.]+$") then return end
+    for i=1,8 do
+        local code=v:sub(i,i)
+        if code~="." then setMix(i,code) end
+    end
+end)
+local function publish(bits,reset)
+    local v=reset and normal or mix
+    local scale=reset and "A" or level
+    bus.emit("redline.level",scale)
+    bus.emit("redline.boost","G"..scale)
+    bus.emit("enginetone.motion","G"..scale..v:sub(3,3))
+    bus.emit("redline.mix",v)
+    bus.emit("redline.boost","V"..v:sub(5))
     bus.emit("redline.options",bits:sub(1,17))
     -- Only the optional EV air layer. The synth ramps it without restarting the motor.
     bus.emit("enginetone.motion",(bits:sub(9,9)=="1" and bits:sub(18,18)=="1") and "A1" or "A0")
@@ -118,6 +164,8 @@ local function change(i,on)
     if i==18 then saveAir=true else save=true end
 end
 local function restore()
+    setLevel("A")
+    mix,saveMix,changed=normal,true,true
     setMode(0)
     flags,master,send,save,saveAir=defaults,true,true,true,true
 end
@@ -159,6 +207,19 @@ local function extensions()
     for _,i in order do
         p:add_toggle("option"..i,rows[i],i==18 and "Optional air sound under load. Requires Electric motors." or "",enabled(i),function(v) change(i,v) end)
     end
+    p:add_action("level",levelLabel(),"Redline audio only. Lower by 10%, then wrap to 100%. Use VISE Plugins for left and right.",function()
+        setLevel(string.format("%X",(tonumber(level,16)+10)%11))
+    end)
+    for i=1,8 do
+        local id="mix"..i
+        if i<=2 then
+            p:add_toggle(id,titles[i],"Requires Exhaust flames. Pops stay independent.",mix:sub(i,i)=="1",function(v) setMix(i,v and "1" or "0") end)
+        else
+            p:add_action(id,mixLabel(i),"Select to lower by 10%. Wraps to 100% after mute. Use VISE Plugins for sliders.",function()
+                setMix(i,string.format("%X",(tonumber(mix:sub(i,i),16)+10)%11))
+            end)
+        end
+    end
     p:add_action("compat",compatLabel(),"Auto detects KZIOX and Backfire.asi. Share holds exhaust and turbo. Full uses your saved choices.",function()
         setMode((compat+1)%3)
     end)
@@ -183,12 +244,30 @@ local function mount()
         vise.log("[Redline] Extensions unavailable. Keeping the pause link and saved choices.")
     end
 end
-local function poll()
+local menuDelay,interactive=0,1
+local function poll(dt,isPaused)
+    -- The bridge retains its last command. Read it at most 30 times/sec while
+    -- idle and on every tick for two seconds after an interaction.
+    local elapsed=math.max(0,tonumber(dt) or 0)
+    interactive-=elapsed
+    if interactive<=0 and not isPaused and not changed and failures==0 and not send then
+        menuDelay-=elapsed
+        if menuDelay>.00001 then return end
+        menuDelay=1/30
+    else
+        menuDelay=0
+    end
     local cmd=bridge:poll()
+    if cmd or changed then interactive=2 end
     if changed then
         page:set_label("compat",compatLabel())
+        page:set_label("level",levelLabel())
         page:set_toggle("master",master)
         for _,i in order do page:set_toggle("option"..i,enabled(i)) end
+        for i=1,8 do
+            if i<=2 then page:set_toggle("mix"..i,mix:sub(i,i)=="1")
+            else page:set_label("mix"..i,mixLabel(i)) end
+        end
         changed=false
     end
     if failures>0 or (cmd and cmd.menu_id==page.id) or bridge:is_dirty() then
@@ -241,7 +320,7 @@ vise.on_tick(function(dt)
     elseif bridge then
         if retry>0 then
             retry=math.max(0,retry-math.max(0,dt or 0))
-        elseif not pcall(poll) then
+        elseif not pcall(poll,dt,suspended) then
             failures+=1
             retry=failures
             if failures>=4 then
@@ -254,7 +333,31 @@ vise.on_tick(function(dt)
     send=false
     announce()
     pcall(bus.emit,"redline.panel","C"..tostring(compat)..((detected or external) and "1" or "0"))
+    pcall(bus.emit,"redline.panel","G"..level)
+    pcall(bus.emit,"redline.panel","M"..mix)
     pcall(bus.emit,"redline.panel",snapshot())
+    local stored=true
+    if saveLevel then
+        saveLevel=false
+        stored=pcall(function() assert(db.set(levelKey,level)~=false and db.get(levelKey)==level) end)
+        vise.log("[Redline] "..levelLabel()..(stored and " saved" or " session only"))
+    end
+    if saveMix then
+        saveMix=false
+        local written=pcall(function() assert(db.set(mixKey,mix)~=false and db.get(mixKey)==mix) end)
+        stored=stored and written
+        vise.log("[Redline] Mixer "..mix..(written and " saved" or " session only"))
+    end
+    if resetId then
+        local id=resetId
+        resetId=nil
+        local k="redline.lastVolumeReset"
+        if stored and pcall(function() assert(db.set(k,id)~=false and db.get(k)==id) end) then
+            pcall(bus.emit,"redline.boost","K"..id)
+        else
+            vise.log("[Redline] Audio reset could not be saved. Manager request remains pending.")
+        end
+    end
     local bits=master and flags or off
     if sharing() then bits="0000"..bits:sub(5,9).."00"..bits:sub(12,12).."00000"..bits:sub(18,18) end
     if not pcall(publish,bits) then
@@ -284,6 +387,6 @@ vise.on_unload(function(reason)
     pcall(bus.emit,"redline.panel","U")
     suspended=false
     announce()
-    pcall(publish,defaults)
+    pcall(publish,defaults,true)
 end)
-vise.log("[Redline] Suite 1.0.8 ready (dual menu)")
+vise.log("[Redline] Suite 1.0.9 ready (dual menu)")

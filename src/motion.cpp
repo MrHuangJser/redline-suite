@@ -1,4 +1,4 @@
-// Redline Automotive Overhaul 1.0.8 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
+// Redline Automotive Overhaul 1.0.9 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
 // Official author: ywsav. No reuploads, edits for release, or reuse in other mods without permission. See LICENSE.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -14,6 +14,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "suite_volume.hpp"
 #include "assets.hpp"
 namespace {
 vise::Host host{nullptr};
@@ -184,6 +185,7 @@ struct Synth {
 #include "running.hpp"
 void VISE_CALL receive(void*,vise_str_view_t,vise_str_view_t payload){
  if(!payload.data||payload.len>64||!payload.len)return;
+ if((payload.len==3||payload.len==5) && suite_volume::accept({payload.data,payload.len},true))return;
  char msg[66]{};memcpy(msg,payload.data,payload.len);
  const char* p=msg+(msg[0]=='"');
  unsigned id=0,v=0,t=0,b=0,c=0;
@@ -191,7 +193,7 @@ void VISE_CALL receive(void*,vise_str_view_t,vise_str_view_t payload){
   std::string_view cmd(p);
   if(cmd.back()=='"')cmd.remove_suffix(1);
   unsigned kind=cmd=="R"?9:cmd=="R10"?10:cmd=="R11"?11:cmd=="R12"?12:cmd=="R13"?13:cmd=="R14"?14:cmd=="R15"?15:cmd=="R16"?16:cmd=="R17"?17:cmd=="R18"?18:cmd=="R19"?19:cmd=="R20"?20:cmd=="R21"?21:cmd=="R22"?22:cmd=="R23"?23:cmd=="R24"?24:cmd=="R25"?25:cmd=="R26"?26:cmd=="R27"?27:cmd=="R28"?28:cmd=="R29"?29:cmd=="R30"?30:cmd=="R31"?31:cmd=="R32"?32:cmd=="R33"?33:cmd=="R34"?34:0;
-  if(kind && !(kind==9||kind==10||kind==12||kind==13||kind==14||kind==15||kind==16||kind==18||kind==19||kind==23||kind==24||kind==28))return;
+  if(kind && !(kind==9||kind==10||kind==11||kind==12||kind==13||kind==14||kind==15||kind==16||kind==18||kind==19||kind==23||kind==24||kind==28))return;
   if(kind && race::ready.load()!=kind){
    race::roomRoute.store(0);
    race::control.store(0);
@@ -280,6 +282,7 @@ static void warmDelivery(unsigned token){
 struct Player final : IXAudio2VoiceCallback, IXAudio2EngineCallback {
     unsigned running=0;
     race::Bank bank;
+    suite_volume::Glide glide;
     race::Voice motor;
     Synth synth;
     float buf[kBuffers][kFrames*2]{};
@@ -290,6 +293,7 @@ struct Player final : IXAudio2VoiceCallback, IXAudio2EngineCallback {
         float* b=buf[next];
         if(running)motor.render(bank,b,kFrames,race::control.load(),GetTickCount());
         else synth.render(b,kFrames,signal.load(),GetTickCount());
+        glide.apply(b,kFrames,running!=0);
         XAUDIO2_BUFFER x{};
         x.AudioBytes = sizeof(buf[0]);
         x.pAudioData = reinterpret_cast<const BYTE*>(b);
@@ -333,7 +337,7 @@ const char* play(Player& p) {
         if (FAILED(p.voice->Start(0))) failed = "the voice did not start";
         else {
             DWORD idleAt=GetTickCount();
-            if(p.running){race::ready.store(p.running);warmDelivery(p.running);}
+            if(p.running){race::ready.store(p.running);if(p.running!=11)warmDelivery(p.running);}
             while(!p.lost && WaitForSingleObject(done,35)==WAIT_TIMEOUT){
                 auto bits=signal.load();
                 DWORD now=GetTickCount();
@@ -366,7 +370,7 @@ DWORD WINAPI run(void*){
   p.running=token>=9?token:0;
   if(p.running){
    race::control.store(0);
-   const wchar_t* file=token>=15?race::fleet::defs[token-15].file:token==9?L"huracan_rst_run4.bin":token==10?L"aventador_rst_run4.bin":token==14?L"demonb_rst_run4.bin":token==13?L"demon_rst_run4.bin":token==12?L"carrera_rst_run4.bin":L"rb26_rst_run7.bin";
+   const wchar_t* file=token>=15?race::fleet::defs[token-15].file:token==9?L"huracan_rst_run4.bin":token==10?L"aventador_rst_run4.bin":token==14?L"demonb_rst_run4.bin":token==13?L"demon_rst_run4.bin":token==12?L"carrera_rst_run4.bin":L"rb26_oflu9.bin";
    if(!p.bank.load(root+file,token)){
     host.log(VISE_LOG_WARN,"[EngineToneMotion] RST bank missing or invalid, retaining VISE loops");
     WaitForSingleObject(done,1500);continue;
@@ -381,6 +385,7 @@ DWORD WINAPI run(void*){
 void release(){
  if(vise_handle_valid(race::tick)){host.unregister_tick(race::tick);race::tick={};}
  if(vise_handle_valid(sub)){host.unsubscribe_event(sub);sub={};}
+ suite_volume::goal.store(0xAA);
  if(thread){SetEvent(done);WaitForSingleObject(thread,INFINITE);CloseHandle(thread);thread=nullptr;}
  for(auto h:{wake,done,once})if(h)CloseHandle(h);
  wake=done=once=nullptr;requested=-1;signal=0;evIntake=false;
@@ -405,7 +410,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* api, vise_plugin_info_v1* info){
  if(!thread){release();return VISE_ERR_NOT_SUPPORTED;}
  if(api->emit_event && api->register_tick && api->unregister_tick)
   host.register_tick(race::beat,nullptr,&race::tick);
- host.log(VISE_LOG_INFO,"[EngineToneMotion] 0.25.2-mini.1 ready, 11 selected cars / 12 sound profiles / 8 electric profiles");
+ host.log(VISE_LOG_INFO,"[EngineToneMotion] 0.25.2-mini.1 ready, R34 test, 12 selected cars, OFLU only / 13 sound profiles / 8 electric profiles");
  return VISE_OK;
 }
 VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1*){release();}

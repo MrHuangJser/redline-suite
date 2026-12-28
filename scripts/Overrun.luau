@@ -1,6 +1,6 @@
--- Redline Automotive Overhaul 1.0.8 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
+-- Redline Automotive Overhaul 1.0.9 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
 -- Official author: ywsav. No reuploads, edits for release, or reuse in other mods without permission. See LICENSE.txt.
--- Redline suite 1.0.8 only
+-- Redline suite 1.0.9 only
 -- Overrun 2.7 | Aggressive downshifts, anti-lag, pops and flames | VISE 0.9.7, game build 1.0.2.1
 -- Fit the top exhaust from one of this car's shops and it pops with its own engine: when you lift,
 -- on upshifts and downshifts, on the limiter, and with a few stray shots as the revs fall.
@@ -695,21 +695,26 @@ local function findTips(car, scanAll)
 end
 -- Resolve once per fitted exhaust, on the player only. The bone supplies
 -- lateral position and height. Only correct rear outlets near the rear plane.
-local function rearOutlets(car, model, tips)
-    if not model or #tips==0 or not buffer then return end
+function mine.pipeBounds(model)
+    if not model or not buffer then return end
     local lo,hi=buffer.create(32),buffer.create(32)
     if not pcall(native.call, "MISC::GET_MODEL_DIMENSIONS", "u64,buf,buf->", model,lo,hi) then return end
-    local rear,width,bottom,roof
+    local rear,width,bottom,roof,front
     for _,stride in {4,8} do
         local a,b=buffer.readf32(lo,stride),buffer.readf32(hi,stride)
         local w=buffer.readf32(hi,0)-buffer.readf32(lo,0)
         local z0,z1=buffer.readf32(lo,2*stride),buffer.readf32(hi,2*stride)
         if a < -.7 and a > -6 and b > .5 and b < 6 and w > .4 and w < 4
             and z1-z0 > .5 and z1-z0 < 5 then
-            rear,width,bottom,roof=a,w,z0,z1
+            rear,width,bottom,roof,front=a,w,z0,z1,b
             break
         end
     end
+    return rear,width,bottom,roof,front
+end
+local function rearOutlets(car, model, tips)
+    if #tips==0 then return end
+    local rear,width,bottom,roof=mine.pipeBounds(model)
     if not rear then return end
     local offsets={}
     local left,right,lx,rx=nil,nil,-.03,.03
@@ -749,8 +754,8 @@ local function runQueue()
         if now >= f.at then
             table.remove(queue, k)
             if now - f.at < 0.2 and alive(f.car) then
-                read("GRAPHICS::USE_PARTICLE_FX_ASSET", "u32->", FX_ASSET)
                 if f.group=="nos" and (not mine.flow or f.car~=mine.car) then continue end
+                read("GRAPHICS::USE_PARTICLE_FX_ASSET", "u32->", FX_ASSET)
                 local tint=f.group~="traffic" and (mine.flow and mine.nosTint or mine.CUSTOM_FLAME_TINT or mine.fittedTint)
                 if tint then read("GRAPHICS::SET_PARTICLE_FX_NON_LOOPED_COLOUR","f32,f32,f32->",tint[1],tint[2],tint[3]) end
                 -- Both natives return a constant. Count calls, never claim visibility.
@@ -772,8 +777,11 @@ local function runQueue()
                     if ok and mine.flow and mine.TIP_FLASH and f.car==mine.car and not mine.slow and mine.showTip and
                         now>=(mine.flashAt or 0) and f.scale>=.3 then
                         local x,y,z
-                        if p then x,y,z=read("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS","h,v3->v3",f.car,p[1],p[2],p[3])
-                        else x,y,z=read("ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE","h,i32->v3",f.car,f.bone) end
+                        if f.port then
+                            x,y,z=read("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS","h,v3->v3",f.car,f.port.x,f.port.y,f.port.z)
+                        else
+                            x,y,z=read("ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE","h,i32->v3",f.car,f.bone)
+                        end
                         if type(x)=="number" and type(y)=="number" and type(z)=="number" and
                            math.abs(x)+math.abs(y)+math.abs(z)<200000 and (x~=0 or y~=0 or z~=0) then
                             local red,green,blue=255,96,18
@@ -850,11 +858,20 @@ end
 -- All audible clips keep their positional play_at path.
 local voices, soundUntil = {}, 0
 local moveWorks = type(vise.audio.move) == "function"
+-- Share only a successful camera sample within this tick. Keep live listener updates.
+function mine.camera()
+    if mine.cameraAt~=now then
+        mine.cx,mine.cy,mine.cz=read(CAM_POS,"->v3")
+        if type(mine.cx)=="number" and type(mine.cy)=="number" and type(mine.cz)=="number" then mine.cameraAt=now end
+    end
+    return mine.cx,mine.cy,mine.cz
+end
 local function listen()
-    local cx, cy, cz = read(CAM_POS, "->v3")
+    local cx,cy,cz=mine.camera()
+    if mine.heardAt==now then return cx,cy,cz end
     local _, _, yaw = read(CAM_ROT, "i32->v3", 2)
     if type(cx) ~= "number" or type(cz) ~= "number" or type(yaw) ~= "number" then return nil end
-    pcall(vise.audio.listener, cx, cy, cz, yaw)
+    if pcall(vise.audio.listener,cx,cy,cz,yaw) then mine.heardAt=now end
     return cx, cy, cz
 end
 -- Silent calls to play_at took 46.58 ms on RDNA. Only open audible clips.
@@ -877,13 +894,14 @@ function mine.atBones(car,ids,x,y,z)
     return x,y,z
 end
 local function playAt(file, car, kind, stage, x, y, z, near, far, volume, group, tips, fallback)
+    if mine.masterMix==0 then return end
     x,y,z=mine.atBones(car,tips,x,y,z)
     local began=vise.time.clock()
     local ok, id = pcall(vise.audio.play_at, "OverrunAudio/" .. file .. ".wav", x, y, z,
-        { near = near, far = far, volume = math.min(4, volume) })
+        { near = near, far = far, volume = math.min(4, volume)*mine.masterMix })
     if fallback and (not ok or not id) then
         ok,id=pcall(vise.audio.play_at,"OverrunAudio/"..fallback..".wav",x,y,z,
-            {near=near, far=far, volume=math.min(4,volume)})
+            {near=near, far=far, volume=math.min(4,volume)*mine.masterMix})
     end
     local took=(vise.time.clock()-began)*1000
     if took>=4 and took>clipCost.play then
@@ -1366,6 +1384,7 @@ end
 -- Both effects follow the suite's Exhaust flames setting and its cost guard.
 do
 local HOT_TIPS, HEAT_SMOKE = true, true
+mine.popMix,mine.masterMix=1,1
 mine.heatEnabled = HOT_TIPS or HEAT_SMOKE
 local hot = {}
 local ports={{},{}}
@@ -1617,6 +1636,12 @@ function mine.heatHitch(dt)
     hot.peek,hot.stageUntil,hot.shiftUntil,hot.lift,hot.pedal,hot.demand,hot.poll=0,0,0,0,0,0,0
 end
 
+function mine.mixHeat(glow,smoke)
+    HOT_TIPS,HEAT_SMOKE=glow,smoke
+    mine.heatEnabled=glow or smoke
+    if not smoke and hot.untilAt then stopWisps() end
+    if not mine.heatEnabled then mine.resetHeat() end
+end
 function mine.resetHeat()
     hot.demand,hot.poll=0,0
     hot.accum,hot.slow,hot.stageUntil,hot.shiftUntil=0,0,0,0
@@ -1631,7 +1656,8 @@ function mine.resetHeat()
     hot.blips,hot.burns,hot.lifts,hot.taps,hot.peak=0,0,0,0,0
     hot.lit,hot.wisp,hot.missed=false,false,false
     hot.car,hot.part,hot.temp=nil,nil,0
-    hot.tips,hot.offsets,hot.probe=nil,nil,0
+    hot.portCar,hot.portPart,hot.confirmed=nil,nil,false
+    hot.ports,hot.scanAt,hot.rescan=nil,0,false
     hot.smokeAt,hot.loops=0,0
     hot.check,hot.visible=0,false
 end
@@ -1653,18 +1679,59 @@ function mine.heatReport()
             hot.launchCount,hot.shifts,hot.timeOn,hot.budgetSteps,mine.pipeBoost,mine.pipeLevel,mine.heatRate,mine.retention))
     end
 end
-local function outlets(car)
-    -- Never update the flame or audio caches from the heat path.
-    if mine.tipsFor==car and mine.tips and #mine.tips>0 then return mine.tips,mine.offsets end
-    if hot.car==car and hot.part==mine.exhaust and hot.tips then return hot.tips,hot.offsets end
-    if now<hot.probe then return end
-    hot.probe=now+2
-    local tips=findTips(car,true)
-    if #tips==0 then return end
-    local offsets,rear=rearOutlets(car,mine.model,tips)
-    if not rear then return end
-    if hot.car==car and hot.part==mine.exhaust then hot.tips,hot.offsets=tips,offsets end
-    return tips,offsets
+-- Heat and smoke never use the projected flame point or the flame bone ordering.
+-- Resolve in local coordinates once per part and retry only an incomplete scan.
+function mine.heatPorts(car)
+    if hot.portCar~=car or hot.portPart~=mine.exhaust then
+        hot.portCar,hot.portPart,hot.confirmed=car,mine.exhaust,false
+        hot.ports,hot.scanAt,hot.rescan=nil,0,false
+    end
+    if now<hot.scanAt then return hot.ports end
+    if hot.ports and not hot.rescan then return hot.ports end
+    hot.scanAt=now+2
+    local rear,width,bottom,roof,front=mine.pipeBounds(mine.model)
+    if not rear then return hot.ports end
+    local candidates={}
+    local partial=false
+    for _,idx in findTips(car,true) do
+        local wx,wy,wz=read("ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE","h,i32->v3",car,idx)
+        if type(wx)~="number" or type(wy)~="number" or type(wz)~="number" or
+            not (math.abs(wx)+math.abs(wy)+math.abs(wz)<300000) or (wx==0 and wy==0 and wz==0) then
+            partial=true continue
+        end
+        local x,y,z=read("ENTITY::GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS","h,v3->v3",car,wx,wy,wz)
+        if type(x)~="number" or type(y)~="number" or type(z)~="number" or
+            not (math.abs(x)<=width*.5+.14 and y>=rear-.18 and y<=front+.18 and
+                z>=bottom-.04 and z<=roof+.04) then partial=true continue end
+        local side=math.abs(x)>=width*.32 and y>rear*.65
+        if not side and y>rear*.50 then continue end
+        local duplicate=false
+        for _,p in candidates do
+            if (x-p.x)^2+(y-p.y)^2+(z-p.z)^2<.0064 then duplicate=true break end
+        end
+        if not duplicate then
+            table.insert(candidates,{idx=idx,x=x,y=y,z=z,dir=side and (x<0 and -1 or 1) or 0})
+        end
+    end
+    if #candidates==0 then hot.ports=nil return end
+    -- Prefer real opposing tips even if a quad presents both left outlets first.
+    local a,b=candidates[1],nil
+    local best=-1
+    for i=1,#candidates-1 do
+        local u=candidates[i]
+        for j=i+1,#candidates do
+            local v=candidates[j]
+            local score=(u.x-v.x)^2+(u.y-v.y)^2+(u.z-v.z)^2
+            if u.x*v.x<0 then score+=100 end
+            if score>best then best,a,b=score,u,v end
+        end
+    end
+    if b and a.x>b.x then a,b=b,a end
+    hot.ports=b and {a,b} or {a}
+    -- A newly fitted mesh may expose one bone before its partner streams in.
+    hot.rescan=partial or (not hot.confirmed and #candidates<2)
+    hot.confirmed=true
+    return hot.ports
 end
 function mine.flowOff()
     if mine.flow and vise.events and vise.events.emit then pcall(vise.events.emit,"redline.boost","N0") end
@@ -1693,12 +1760,18 @@ function mine.flowStep(car)
     mine.showTip=read("CAMERA::_IS_IN_FULL_FIRST_PERSON_MODE","->b")==false
     if not mine.showTip then return end
     mine.nextFlare=now+.27
-    local tips,offsets=outlets(car)
-    if not tips or #tips==0 or not assetReady() then return end
-    for i=1,(tips.bilateral and 2 or 1) do
-        local bone=tips[i]
+    local tips=mine.heatPorts(car)
+    if not tips or not assetReady() then return end
+    -- A jet can extend behind the bumper. Its light stays at the pipe mouth.
+    if not tips.flare then
+        local ids={tips[1].idx,tips[2] and tips[2].idx}
+        tips.flare=rearOutlets(car,mine.model,ids) or {}
+    end
+    local pair=tips[2] and tips[1].x*tips[2].x<0
+    for i=1,(pair and 2 or 1) do
+        local bone=tips[i].idx
         table.insert(queue,{at=now,car=car,group="nos",scale=.87*gain*mine.PLAYER_FLAME_SIZE,
-            bone=bone,offset=offsets and offsets[bone],pair=tips.bilateral})
+            bone=bone,offset=tips.flare[bone],port=tips[i],pair=pair})
     end
 end
 -- Separate from engineStep: visual envelope only. No audio events or random draws.
@@ -1718,7 +1791,7 @@ local function updateSmoke(speed)
             local p=ports[i]
             read("GRAPHICS::SET_PARTICLE_FX_LOOPED_ALPHA","i32,f32->",hot[i],opacity)
             read("GRAPHICS::SET_PARTICLE_FX_LOOPED_OFFSETS","i32,v3,v3->",hot[i],
-                p[1]+sway,p[2]-travel,p[3]+rise,0,0,0)
+                p[1]+sway+p[4]*travel,p[2]-travel*(p[4]==0 and 1 or math.min(1,speed*.06)),p[3]+rise,0,0,0)
         end
     end
 end
@@ -1842,7 +1915,7 @@ function mine.exhaustHeat(dt,car,rpm,speed,gas,hand)
         and not hot.untilAt and now>=hot.smokeAt and dt<=.135
     if wind>.7 and (low or hot.energy<.38) then puff=false end
     if not HOT_TIPS and not puff then return end
-    local tips,offsets=outlets(car)
+    local tips=mine.heatPorts(car)
     if not tips or #tips==0 then
         if not hot.missed then log("heat waiting for tip anchors "..tostring(mine.model)) hot.missed=true end
         return
@@ -1869,39 +1942,34 @@ function mine.exhaustHeat(dt,car,rpm,speed,gas,hand)
     local intensity=glow*(.42+.58*glow)*(2.38+44*hot.day)*gain*(1+shimmer)
     local radius=.145+.155*hot.day+.095*glow
     for i=1,n do
-        local idx=tips[i]
-        local p=offsets and offsets[idx]
-        local x,y,z
-        if p then
-            x,y,z=read("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS","h,v3->v3",car,p[1],p[2],p[3])
-        else
-            x,y,z=read("ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE","h,i32->v3",car,idx)
-        end
+        local outlet=tips[i]
+        -- Use the current vehicle pose, never a stale world point from a previous frame.
+        local x,y,z=read("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS","h,v3->v3",
+            car,outlet.x,outlet.y,outlet.z)
         if type(x)~="number" or type(y)~="number" or type(z)~="number"
             or not (math.abs(x)<100000 and math.abs(y)<100000 and math.abs(z)<100000)
-            or (x==0 and y==0 and z==0) then continue end
+            or (x==0 and y==0 and z==0) then hot.rescan=true continue end
         if HOT_TIPS and intensity>0 then
             read("GRAPHICS::DRAW_LIGHT_WITH_RANGE","v3,i32,i32,i32,f32,f32->",
                 x,y,z,255,math.floor(7+65*glow*glow),4,radius,intensity)
             if not hot.lit then
-                log("heat glow requested "..tostring(mine.model).." tips="..n.." parked="..tostring(speed<=2))
+                log(string.format("heat glow requested %s tips=%d parked=%s part=%08X local=%.2f,%.2f,%.2f / %s",
+                    tostring(mine.model),n,tostring(speed<=2),mine.exhaust or 0,outlet.x,outlet.y,outlet.z,
+                    tips[2] and string.format("%.2f,%.2f,%.2f",tips[2].x,tips[2].y,tips[2].z) or "single"))
                 hot.lit=true
             end
         end
         if puff then
-            local a,b,c
-            if p then a,b,c=p[1],p[2],p[3]
-            else a,b,c=read("ENTITY::GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS","h,v3->v3",car,x,y,z) end
-            if type(a)~="number" or type(b)~="number" or type(c)~="number" or
-                not (math.abs(a)<3 and math.abs(b)<6.5 and math.abs(c)<4) then continue end
+            local dir=outlet.dir
+            local a,b,c=outlet.x+.035*dir,outlet.y-(dir==0 and .035 or 0),outlet.z
             local scale=math.min(.38,(.093+.237*strength)*mine.flowScale)*gain*(1-.65*wind)
             read("GRAPHICS::USE_PARTICLE_FX_ASSET","u32->",FX_ASSET)
             local id=read("GRAPHICS::_START_PTFX_LOOPED_ON_ENTITY","u32,h,v3,v3,f32,b,b,b,b,i32->i32",
-                pipeSmoke,car,a,b-.035,c,0,0,0,scale,false,false,false,false,0)
+                pipeSmoke,car,a,b,c,0,0,0,scale,false,false,false,false,0)
             if type(id)=="number" and id>0 then
                 hot[i]=id
                 local pos=ports[i]
-                pos[1],pos[2],pos[3]=a,b-.035,c
+                pos[1],pos[2],pos[3],pos[4]=a,b,c,dir
                 hot.began,hot.nextFade,hot.untilAt=now,now+.035,now+(.56+.55*strength)*(1-.45*wind)
                 hot.loops+=1
                 read("GRAPHICS::SET_PARTICLE_FX_LOOPED_ALPHA","i32,f32->",id,.025)
@@ -1979,11 +2047,11 @@ local function myPop(kind, pairedShift, cause)
     end
     local old=mine.voice .. "_p" .. kind .. stage .. "_" .. v
     local file=mine.pilotFile(mine.model,mine.exhaust,kind,cause,stage,v)
-    local id = playAt(file or old, car, kind, stage, x, y, z, 40, 400, YOUR_VOLUME * KIND_VOLUME[kind] * trim * gain, group, mine.audioTips, file and old)
-    if id and YOUR_VOLUME>0 then mine.noteBurst(car,kind) end
+    local id = mine.popMix>0 and playAt(file or old, car, kind, stage, x, y, z, 40, 400, YOUR_VOLUME * mine.popMix * KIND_VOLUME[kind] * trim * gain, group, mine.audioTips, file and old)
+    if (id or mine.popMix==0 or mine.masterMix==0) and YOUR_VOLUME>0 then mine.noteBurst(car,kind) end
     if kind == "r" then rapidVoice = id end
     bursts[kind] += 1
-    if mine.PARKED_ALARMS and TRAFFIC and id and kind=="l" and group=="lift" and stage>=3 and YOUR_VOLUME>0 then
+    if mine.PARKED_ALARMS and TRAFFIC and (id or mine.masterMix==0 or mine.popMix==0) and kind=="l" and group=="lift" and stage>=3 and YOUR_VOLUME>0 then
         mine.alarmBump(car,x,y,z)
     end
     if (FLAMES_PER[kind] or 0) == 0 or (kind == "d" and stage < 3) then return end
@@ -2057,6 +2125,9 @@ local launchQuietUntil=0
 local pausedBySuite,releaseFirst=false,false
 local defaults={LAUNCH_POPS,FLAMES,TRAFFIC}
 local function sampleMine(dt)
+    -- Car exit already cleared voices, smoke and audience. Do not repeat those
+    -- resets on every on-foot tick between the original half-second lookups.
+    if not mine.car and now<mine.lookAt and not shiftEnabled then return end
     if now >= mine.lookAt then
         mine.lookAt = now + 0.5
         local car = native.available() and myCar() or nil
@@ -2066,7 +2137,7 @@ local function sampleMine(dt)
             mine.resetHeat()
             launchQuietUntil,mine.mutedLaunchCar=0,nil
             stopRapid()
-            mine.exhaust=nil
+            mine.exhaust,mine.idleCar=nil,nil
             mine.car, mine.engine, mine.checkAt = car, newEngine(6500), 0
             local model = car and read("ENTITY::GET_ENTITY_MODEL", "h->u64", car)
             mine.model = type(model) == "string" and string.upper(model) or nil
@@ -2109,7 +2180,7 @@ local function sampleMine(dt)
         mine.engine.afterfire=turbo and (stage or 0)>=2 and
             (mine.map=="Race" or mine.map=="Show")
         -- Keep the suite switch authoritative even on a rebuilt stock car.
-        setMode(AGGRESSIVE_DOWNSHIFTS and (stage ~= nil or mine.rebuilt[mine.model] ~= nil))
+        setMode(AGGRESSIVE_DOWNSHIFTS and (stage ~= nil or mine.rebuilt[mine.model] ~= nil or mine.model==EXHAUST_MODEL[0x11B61978]))
         local key = tostring(exhaust)
         if not stage and not told[key] then
             told[key] = true
@@ -2122,9 +2193,14 @@ local function sampleMine(dt)
     end
     mine.slow=dt>.055
     if not mine.stage and not mine.standout and not mine.nosAllowed and not (FLAMES and mine.heatEnabled and gain>0 and mine.supportedPipe) then
-        if mine.flow then mine.flowOff() end
-        mine.resetAudience() mine.resetHeat() clearShift() return
+        if mine.idleCar~=car then
+            mine.idleCar=car
+            if mine.flow then mine.flowOff() end
+            mine.resetAudience() mine.resetHeat() clearShift()
+        end
+        return
     end
+    mine.idleCar=nil
     local linked = shiftEnabled and activeModel ~= nil and activeModel == mine.model
     if mine.engine.shiftDue and (myCar() ~= car
         or bit32.band(read("MISC::_GET_PAUSE_STATE_FLAGS", "->i32") or 0, 3) ~= 0) then
@@ -2289,7 +2365,7 @@ do
     end
 end
 local function inspect(car, cx, cy, cz)
-    if not alive(car) then return end
+    if car==mine.car or not alive(car) then return end
     checked += 1
     local driver = read(SEAT, "h,i32->h", car, -1)
     if valid(driver) then
@@ -2447,7 +2523,7 @@ if REV_BATTLES then
         -- Use the existing positional traffic group and clip lifetime tracking.
         m.id=playAt(t.voice.."_nd"..t.stage.."_"..variant,t.car,"d",t.stage,
             q.x,q.y,q.z,TRAFFIC_RANGE+100,TRAFFIC_RANGE+200,volume,"traffic",t.tips)
-        if not m.id then mine.battleReset() return end
+        if not m.id and mine.masterMix>0 then mine.battleReset() return end
         lastPlay=now
         if m.score>theirs then m.wins+=1 elseif m.score<theirs then m.losses+=1 end
         local result="Rev again"
@@ -2527,8 +2603,16 @@ local function playPending()
 end
 local topRevs = 0
 local function sampleTuned(t, cx, cy, cz, dt)
-    if not alive(t.car) then return false end
+    if t.car==mine.car or not alive(t.car) then return false end
+    if t.asleep and now<t.asleep then return true end
     local rpm = read(RPM, "h->f32", t.car)
+    -- A parked traffic car with a stopped engine cannot produce a pop. Recheck
+    -- before its distance expiry. Do not downsample moving or running engines.
+    if type(rpm)=="number" and rpm<1 and t.v==0 and now<(t.checkAt or 0) then
+        t.asleep=math.min(now+.12,t.checkAt)
+        return true
+    end
+    t.asleep=nil
     local speed = read("ENTITY::GET_ENTITY_SPEED", "h->f32", t.car)
     if type(rpm) ~= "number" or type(speed) ~= "number" then return false end
     -- a driver's pedal cannot be read, so it is judged from what the car is doing
@@ -2540,6 +2624,8 @@ local function sampleTuned(t, cx, cy, cz, dt)
         local kind = engineStep(t.engine, t.stage, t.voice, rpm, speed, t.gas, dt)
         if kind == "s" then kind = "d" end -- single ticks would be lost in the street noise
         if kind and now - lastPlay > 0.25 then
+            if not cx then cx,cy,cz=mine.camera() end
+            if type(cx)~="number" or type(cz)~="number" then return true end
             local d, x, y, z = distance(t.car, cx, cy, cz)
             if d and d <= TRAFFIC_RANGE then popTraffic(t, kind, d, x, y, z) end
         end
@@ -2547,6 +2633,8 @@ local function sampleTuned(t, cx, cy, cz, dt)
     t.v = speed
     if now >= (t.checkAt or 0) then
         t.checkAt = now + 5
+        if not cx then cx,cy,cz=mine.camera() end
+        if type(cx)~="number" or type(cz)~="number" then return true end
         local d = distance(t.car, cx, cy, cz)
         if not d or d > TRAFFIC_RANGE + 80 then known[t.car] = nil return false end
     end
@@ -2558,8 +2646,10 @@ local function traffic(dt)
     if not busy or not native.available() then return end
     if TRAFFIC and now >= scanAt then scanAt = now + 0.9 scan() end
     local cx, cy, cz
-    if listening then cx, cy, cz = listen() else cx, cy, cz = read(CAM_POS, "->v3") end
-    if type(cx) ~= "number" or type(cz) ~= "number" then return end
+    if listening or #fresh>0 or (#voices>0 and now>=sampleAt) then
+        if listening then cx,cy,cz=listen() else cx,cy,cz=mine.camera() end
+        if type(cx)~="number" or type(cz)~="number" then return end
+    end
     if #pending > 0 then playPending() end
     if #fresh > 0 then inspect(table.remove(fresh), cx, cy, cz) end -- one car per frame at most
     for k = #tuned, 1, -1 do
@@ -2586,11 +2676,19 @@ local function report()
     local mean, worst = -1, -1
     local ok, snap = pcall(function() return (vise :: any).perf.stats() end)
     if ok and type(snap) == "table" and type(snap.scripts) == "table" then
-        for _, s in snap.scripts do
-            if type(s) == "table" and string.find(tostring(s.name), "Overrun", 1, true) then
-                mean, worst = tonumber(s.avg_ms) or -1, tonumber(s.max_ms) or -1
+        local rows={}
+        for _,s in snap.scripts do
+            if type(s)~="table" then continue end
+            local key=string.lower(tostring(s.name)):gsub("\\","/"):match("([^/]+)$")
+            if not key then continue end
+            key=key:gsub("%.luau?$","")
+            if key=="overrun" or key=="enginetone" or key=="redline" then
+                local avg,peak=tonumber(s.avg_ms),tonumber(s.max_ms)
+                if key=="overrun" then mean,worst=avg or -1,peak or -1 end
+                if avg and peak then table.insert(rows,string.format("%s %.4f/%.3f",key,avg,peak)) end
             end
         end
+        if #rows>0 then log("VISE script avg/max ms | "..table.concat(rows," | ")) end
     end
     log(string.format("cost %.3f ms average, %.2f ms worst | yours: %d big triggers, %d bursts, %d doubles, %d singles, %d launch runs (lift %d, upshift %d, downshift %d, limiter %d, overrun %d; redline %d)",
         mean, worst, bursts.l, bursts.m, bursts.d, bursts.s, bursts.r, why.lift, why.upshift, why.downshift, why.limiter, why.overrun,
@@ -2600,6 +2698,35 @@ local function report()
         clipCost.play,sent,skipped,failed,checked,found,street,heard,topRevs // 1))
 end
 if vise.events and vise.events.on and vise.events.emit then
+    vise.events.on("redline.level",function(v)
+        if type(v)~="string" or not v:match("^[0-9A]$") then return end
+        mine.masterMix=tonumber(v,16)/10
+        if mine.masterMix==0 then
+            for i=#voices,1,-1 do
+                local voice=voices[i]
+                if voice.id==rapidVoice then rapidVoice=nil end
+                if now<voice.stop then pcall(vise.audio.stop,voice.id) end
+                voices[i]=nil
+            end
+            stopRapid()
+        end
+    end)
+    vise.events.on("redline.mix",function(v)
+        if type(v)~="string" or #v~=8 or not v:match("^[01][01][0-9A]+$") then return end
+        mine.popMix=tonumber(v:sub(4,4),16)/10
+        if mine.popMix==0 then
+            for i=#voices,1,-1 do
+                local voice=voices[i]
+                if voice.group~="traffic" then
+                    if voice.id==rapidVoice then rapidVoice=nil end
+                    if now<voice.stop then pcall(vise.audio.stop,voice.id) end
+                    table.remove(voices,i)
+                end
+            end
+            stopRapid()
+        end
+        mine.mixHeat(v:sub(1,1)=="1",v:sub(2,2)=="1")
+    end)
     vise.events.on("redline.options",function(bits)
         if type(bits)~="string" or #bits~=17 or bits:find("[^01]") then return end
         local function enabled(i) return bits:sub(i,i)=="1" end
@@ -2671,6 +2798,7 @@ local function cutAudio(gap)
     end
     table.clear(voices) table.clear(queue) table.clear(pending)
     watch,soundUntil=nil,now
+    mine.cameraAt,mine.heardAt=nil,nil
     mine.engine=newEngine(mine.engine.red)
     mine.lookAt,mine.checkAt=0,0
     for _,t in tuned do

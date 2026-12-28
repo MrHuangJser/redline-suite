@@ -1,4 +1,4 @@
-// Redline Automotive Overhaul 1.0.8 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
+// Redline Automotive Overhaul 1.0.9 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
 // Official author: ywsav. No reuploads, edits for release, or reuse in other mods without permission. See LICENSE.
 // EngineTone Motion private preview. Worker owns the bank for one voice lifetime.
 // Only bounded reads, arithmetic and a single packet load on the audio callback.
@@ -58,7 +58,7 @@ struct Bank {
    expected=aventador::runBytes;checksum=aventador::runCrc;idleExit=1080.f;range=890.f;
   }else if(kind==11){
    bands=rb26::regions;split=rb26::split;last=std::size(rb26::regions)-1;
-   expected=rb26::runBytes;checksum=rb26::runCrc;idleExit=980.f;range=450.f;
+   expected=rb26::runBytes;checksum=rb26::runCrc;idleExit=1162.f;range=435.f;
    }else if(kind==12){
    static_assert(std::size(gt3rs::regions)==2+2*gt3rs::stride);
    bands=gt3rs::regions;split=gt3rs::split;
@@ -124,6 +124,7 @@ struct Voice {
   const bool reflect=enclosed || roomGain>.0001f;
   if(!reflect) {validRoom=0;roomGain=roomFilter=0;}
   float target=alive?std::clamp(float(p&16383),650.f,9000.f):rpm;
+  if(alive && b.bands==rb26::regions)target=std::max(1162.f,target*.9f);
   float gas=alive?unit(float((p>>14)&127)*.01f):load;
   float inside=alive?float(p>>31):cabin;
   // Blend the open-window perspective gradually without adding a voice.
