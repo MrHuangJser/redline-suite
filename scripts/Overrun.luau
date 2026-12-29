@@ -1210,7 +1210,7 @@ do
     local function warn(h,car)
         officerUntil=now+45 -- Do not retry a failed notice on each loud event.
         if not vise.gameui or not vise.gameui.notice then return end
-        local ok,id=pcall(vise.gameui.notice,"tip","","Police warning: ease off the throttle and move on.",nil,4)
+        local ok,id=pcall(vise.gameui.notice,"tip","","警方警告：请收油门并尽快驶离。",nil,4)
         if ok and type(id)=="number" and id>0 then
             officerUntil=now+120
             if POLICE_ESCALATION then warning={h=h,car=car,at=now,again=0} end
