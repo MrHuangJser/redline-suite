@@ -9,11 +9,17 @@ Engine sound, turbo, supercharger, exhaust pops, flames and downshifts for GTA V
 
 **149 engine profiles** · **8 electric and hybrid profiles** · **10,057 sounds** · **4 drive modes** · **7 volume levels**
 
-[**Redline Manager for Windows**](https://github.com/ywsav/redline-suite/releases/download/v1.1.0/Redline-Manager-1.0.5.exe) · [**Download Redline 1.1.0 · Full install**](https://github.com/ywsav/redline-suite/releases/download/v1.1.0/Redline-1.1.0-FULL.zip) · [**Update from complete 1.0.9**](https://github.com/ywsav/redline-suite/releases/download/v1.1.0/Redline-1.1.0-UPDATE-from-1.0.9.zip) · [**Watch the showcase**](https://youtu.be/r12GhWq3ho4) · [**Join the Discord**](https://discord.gg/Pkmt8JjHfd) · [Install](#install) · [Quick fixes](#quick-fixes) · [What each part does](#what-each-part-does) · [How to set it off](#how-to-set-it-off) · [Car list](#engine-profiles)
+[**Redline Manager for Windows**](https://github.com/ywsav/redline-suite/releases/download/v1.1.1/Redline-Manager-1.0.6.exe) · [**Download Redline 1.1.1 · Full install**](https://github.com/ywsav/redline-suite/releases/download/v1.1.1/Redline-1.1.1-FULL.zip) · [**Update from complete 1.1.0**](https://github.com/ywsav/redline-suite/releases/download/v1.1.1/Redline-1.1.1-UPDATE-from-1.1.0.zip) · [**Watch the showcase**](https://youtu.be/r12GhWq3ho4) · [**Join the Discord**](https://discord.gg/Pkmt8JjHfd) · [Install](#install) · [Quick fixes](#quick-fixes) · [What each part does](#what-each-part-does) · [How to set it off](#how-to-set-it-off) · [Car list](#engine-profiles)
 
 </div>
 
 **New to Redline?** Use the Manager or the full install. No earlier version is needed.
+
+## 1.1.1 hotfix: no custom sound after 1.1.0?
+
+**Redline opened in the menu, but the engine or turbo sounds were gone? Get 1.1.1.** The 1.1.0 sound plugins could crash at startup on PCs without AVX-512, such as Intel 12th to 14th gen desktop chips and AMD Ryzen 5000 and older. Both plugins are rebuilt to run on any 64-bit Windows CPU.
+
+The car sounds, tuning and controls are the same as 1.1.0. The fix passed offline tests that recreate the crash. No affected player has confirmed it yet, so tell me how it goes on [Discord](https://discord.gg/Pkmt8JjHfd).
 
 ## New in 1.1.0: Engine Audio Overhaul, Part 2
 
@@ -109,15 +115,15 @@ The handbrake is **Space** on keyboard, or **A** / **Cross** on a controller. Po
 
 ## Install
 
-[**Download Redline Manager 1.0.5 for Windows x64**](https://github.com/ywsav/redline-suite/releases/download/v1.1.0/Redline-Manager-1.0.5.exe) (optional, unsigned, needs .NET Framework 4.8). It downloads Redline from this repository, checks every file, makes a backup first and keeps your settings. Install VISE separately. Older Managers do not work with 1.1.0.
+[**Download Redline Manager 1.0.6 for Windows x64**](https://github.com/ywsav/redline-suite/releases/download/v1.1.1/Redline-Manager-1.0.6.exe) (optional, unsigned, needs .NET Framework 4.8). It downloads Redline from this repository, checks every file, makes a backup first and keeps your settings. Install VISE separately. Managers 1.0.4 and 1.0.5 can update themselves. Older ones do not work with this version.
 
-**Already have Manager 1.0.4?** Close the game, pick your game folder, click **Check for updates**, then **Update & restart**. The Manager updates itself, then your Redline files. Keep the Manager in a normal folder on your PC, such as Downloads or Documents, so it can replace itself.
+**Already have Manager 1.0.4 or 1.0.5?** Close the game, pick your game folder, click **Check for updates**, then **Update & restart**. The Manager updates itself, then your Redline files. Keep the Manager in a normal folder on your PC, such as Downloads or Documents, so it can replace itself.
 
 ### Manual downloads
 
-[**Download Redline 1.1.0 · Full install**](https://github.com/ywsav/redline-suite/releases/download/v1.1.0/Redline-1.1.0-FULL.zip) (1.22 GB) for a new install, an older version, missing sounds or if you are not sure. It includes every earlier update.
+[**Download Redline 1.1.1 · Full install**](https://github.com/ywsav/redline-suite/releases/download/v1.1.1/Redline-1.1.1-FULL.zip) (1.22 GB) for a new install, an older version, missing sounds or if you are not sure. It includes every earlier update.
 
-[**Update from complete 1.0.9**](https://github.com/ywsav/redline-suite/releases/download/v1.1.0/Redline-1.1.0-UPDATE-from-1.0.9.zip) (600 MB) only over a complete, unmodified 1.0.9. It leaves Spool.ini alone.
+[**Update from complete 1.1.0**](https://github.com/ywsav/redline-suite/releases/download/v1.1.1/Redline-1.1.1-UPDATE-from-1.1.0.zip) (1.8 MB) only over a complete 1.1.0. It leaves Spool.ini alone.
 
 **Choose one.** Have about 1.5 GB free, plus room for the download and a backup. GTA VI build 1.0.2.1 in offline story mode and VISE are required separately. The automatic GitHub source code archives do not include the sound libraries.
 
@@ -127,7 +133,7 @@ The handbrake is **Space** on keyboard, or **A** / **Cross** on a controller. Po
 2. Find the runner folder with your newest vise.log. For LMB this is usually the bin folder.
 3. Use the Manager and pick that folder, or copy the scripts and plugins folders from the ZIP into it. Merge the folders and replace old Redline files. Keep your own plugins/Spool.ini if you changed it.
 4. Start the game and open **Pause > VISE Plugins > Redline Suite**. Resume the game to save your choices.
-5. Check the fresh vise.log for **Suite 1.1.0 ready**.
+5. Check the fresh vise.log for **Suite 1.1.1 ready**, **EngineToneMotion** ready and **Spool** loaded.
 
 Older changes are in the [changelog](CHANGELOG.md) and on the [releases page](https://github.com/ywsav/redline-suite/releases).
 
@@ -196,7 +202,7 @@ Each profile is modeled on a real engine. Many now use edited recordings, credit
 ## Quick fixes
 | Problem | Try this |
 |---|---|
-| Most cars have no custom sound | Install Redline-1.1.0-FULL.zip directly in your active runner folder. |
+| Most cars have no custom sound | On 1.1.0, get 1.1.1 first: its audio could fail to start on many PCs. Otherwise install Redline-1.1.1-FULL.zip directly in your active runner folder. |
 | Redline is not in the menu | Check that `Redline.luau` is directly inside `scripts`, with no extra folder around it, and that you copied into the runner you actually play on. |
 | A Redline window is stuck on screen, or Insert crashes the game | Replace the old Redline files and use the pause menu route. |
 | The controller does nothing in the VISE Plugins list | Use the arrow keys, Enter and Esc there. Use the D-pad or left stick inside Redline Suite. |
@@ -213,7 +219,7 @@ If engine audio sounds distorted, compare the same car with **Engine running sou
 
 ### Good to know
 
-- 1.1.0 was tested in stages on VODKA Continued. Other runners are untested on this version.
+- 1.1.0 was tested in stages on VODKA Continued. 1.1.1 only rebuilds the two sound plugins and was tested offline. Other runners are untested on this version.
 - **Back up first.** Keep a copy of your older Redline files so you can put them back.
 - **Known issue:** with side pipes on the Phoenix, a big flame can still come out of the rear.
 
