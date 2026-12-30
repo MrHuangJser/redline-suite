@@ -84,8 +84,9 @@ if readLang and type(savedLang)=="string" and savedLang~="" then
 end
 local hostLang,gameLang=nil,i18n.detect_game_locale()
 local activeLocale=i18n.set_locale(i18n.resolve(langSetting,hostLang,gameLang))
+local loggedAutoLang=activeLocale
 local saveLang,localeDirty=false,false
-local nativeReadySeen=vise.native and type(vise.native.available)=="function" and (select(2,pcall(vise.native.available))==true) or false
+local nativeReadySeen=gameLang~=nil
 local langPollTimer=0
 local function langLabel()
     local display=i18n.LOCALE_NAMES[activeLocale] or activeLocale
@@ -118,6 +119,10 @@ local function syncResolvedLocale()
     if nextLocale~=activeLocale then
         activeLocale=nextLocale
         localeDirty,changed,send=true,true,true
+        if langSetting=="auto" and activeLocale~=loggedAutoLang then
+            loggedAutoLang=activeLocale
+            vise.log("[Redline] Language auto -> "..activeLocale)
+        end
     end
 end
 local function setLangSetting(value)
@@ -131,6 +136,7 @@ local function setLangSetting(value)
         activeLocale=nextLocale
         localeDirty=true
     end
+    loggedAutoLang=activeLocale
     saveLang,changed,send=true,true,true
 end
 local function cycleLang()
@@ -529,7 +535,7 @@ local function extensions()
     end)
     organize(p)
     menuLib,bridge,page=lib,candidate,p
-    localeDirty=false
+    localeDirty,changed=false,false
     return syncPage()
 end
 

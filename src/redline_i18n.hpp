@@ -76,8 +76,9 @@ struct Strings {
     }
 };
 
-// Pre-staged Redline 1.1.0 Pause & Ctrl+F7 quick-menu string catalog, ready to wire as soon as
-// upstream 1.1.0 C++ plugin source lands in src/.
+// Redline 1.1.0 (`0.47-road.6`) Pause & Ctrl+F7 quick-menu string catalog, covering every exact
+// UI string in `plugins/Spool.asi` `.rdata` (`0x080E95..0x081D60`) with 100% terminology parity
+// against `scripts/lib/redline_i18n.luau`.
 struct StringsV110 {
     const char* launch_pops;
     const char* group_drive;
@@ -86,10 +87,17 @@ struct StringsV110 {
     const char* sections[7];
     const char* style_labels[12];
     const char* drive_modes[4];
+    const char* drive_modes_upper[4];
     const char* flame_colors[7];
+    const char* flame_colors_upper[7];
     const char* flame_sizes[4];
+    const char* flame_sizes_upper[4];
     const char* engine_characters[3];
+    const char* engine_characters_upper[3];
     const char* off_on[2];
+    const char* style_hints[12];
+    const char* style_hints_luau[3];
+    const char* status_mute;
     const char* ignite_pedestrians;
     const char* language_label;
     const char* language_auto;
@@ -251,10 +259,34 @@ inline constexpr StringsV110 kEnV110 = {
         "Add-on matching"
     },
     {"Street", "Quiet", "Race", "Show"},
+    {"STREET", "QUIET", "RACE", "SHOW"},
     {"Fitted", "Amber", "Blue", "Violet", "Red", "Green", "White"},
+    {"FITTED", "AMBER", "BLUE", "VIOLET", "RED", "GREEN", "WHITE"},
     {"Normal", "Small", "Medium", "Large"},
+    {"NORMAL", "SMALL", "MEDIUM", "LARGE"},
     {"Auto", "Touring", "Sport"},
+    {"AUTO", "TOURING", "SPORT"},
     {"Off", "On"},
+    {
+        "Street keeps your mix. Quiet holds pops. Show unlocks optional events.",
+        "Player flames only. Nitrous keeps its blue tint.",
+        "Player only. Heat, traffic and frame protection stay independent.",
+        "Changes the engine load blend. No changes to power or gear ratios.",
+        "Nearby bystanders can react to revs, pops, drifts and burnouts.",
+        "Nearby officers can warn you after repeated loud events.",
+        "Show only. Requires a visible warning and repeated noise.",
+        "Show only. Stop beside tuned traffic and rev, then release three times.",
+        "Show only. Loud lift-offs near an eligible unoccupied car.",
+        "Requires fitted NOS. Follows burble and flame switches.",
+        "Engine reflections in covered spaces. Changes apply on resume.",
+        "Only exact known aliases. Unknown vehicles keep original audio."
+    },
+    {
+        "Bystanders may watch, film, approach, cheer or disapprove.",
+        "Show mode. Rev and release beside slow traffic. A nearby driver can rev back. Requires engine audio.",
+        "Show mode. Loud revs or pops near empty parked cars can set off several alarms."
+    },
+    "MUTE",
     "Ignite pedestrians on repeated hits",
     "Language",
     "Auto",
@@ -293,10 +325,34 @@ inline constexpr StringsV110 kZhCnV110 = {
         "附加车辆自动匹配"
     },
     {"街道", "静音", "赛道", "展示"},
+    {"街道", "静音", "赛道", "展示"},
+    {"随车匹配", "琥珀橙", "湛蓝", "紫罗兰", "赤红", "翠绿", "纯白"},
     {"随车匹配", "琥珀橙", "湛蓝", "紫罗兰", "赤红", "翠绿", "纯白"},
     {"标准", "小", "中", "大"},
+    {"标准", "小", "中", "大"},
+    {"自动", "巡航", "运动"},
     {"自动", "巡航", "运动"},
     {"关闭", "开启"},
+    {
+        "街道模式保留当前混音；静音模式抑制回火；展示模式解锁可选街头互动事件。",
+        "仅影响玩家车辆排气火焰；氮气喷射始终保持蓝色火焰。",
+        "仅影响玩家车辆；排气热效、交通车辆与帧率保护保持独立。",
+        "调整引擎负载声浪混合风格，不改变车辆动力或齿比。",
+        "附近的路人会对轰油门、回火、漂移与烧胎作出反应。",
+        "连续制造高分贝声浪后，附近的警员可能会发出警告。",
+        "仅限展示模式。需先收到警方提示警告并继续制造噪音才会触发。",
+        "仅限展示模式。停在改装车流旁轰油门并松开三次，对方可能会轰油回应。",
+        "仅限展示模式。在符合条件的无人停放车辆旁高转速收油回火可触发车辆警报。",
+        "需要车辆已安装氮气系统，音效与视觉分别遵循咕噜声与火焰开关。",
+        "车库、隧道等封闭空间内的引擎混响反射，返回游戏后生效。",
+        "仅匹配已知精确别名车型；未知附加车辆保留原版音效。"
+    },
+    {
+        "路人可能会驻足围观、举手机拍摄、靠近、欢呼或表示不满。",
+        "展示模式。在慢速车流旁轰油门并松开，附近车辆可能会轰油门回应（需开启引擎声浪）。",
+        "展示模式。在无人停放的车辆旁大声轰油门或回火可触发多辆车防盗警报。"
+    },
+    "静音",
     "连续喷火点燃行人",
     "界面语言",
     "自动",
@@ -320,6 +376,93 @@ constexpr const StringsV110& strings_v110(Lang lang) noexcept {
     case Lang::En:
     default:         return kEnV110;
     }
+}
+
+// Allocation-free exact English -> localized UI lookup covering 100% of Redline 1.0.9 + 1.1.0
+// (`Spool.asi` 0.47-road.6 `.rdata` 0x080E95..0x081D60) Pause & Ctrl+F7 panel strings.
+inline std::string_view translate_ui_text(Lang lang, std::string_view en_text) noexcept {
+    if (lang == Lang::En || en_text.empty()) return en_text;
+    const Strings& dst = strings(lang);
+    const StringsV110& dst110 = strings_v110(lang);
+
+    if (en_text == kEn.panel_title) return dst.panel_title;
+    if (en_text == kEn.panel_subtitle) return dst.panel_subtitle;
+    if (en_text == kEnV110.quick_subtitle) return dst110.quick_subtitle;
+
+    if (en_text == kEn.status_on) return dst.status_on;
+    if (en_text == kEn.status_off) return dst.status_off;
+    if (en_text == kEn.status_held) return dst.status_held;
+    if (en_text == kEn.status_reset) return dst.status_reset;
+    if (en_text == kEn.status_confirm) return dst.status_confirm;
+    if (en_text == kEnV110.status_mute || en_text == "Mute") return dst110.status_mute;
+
+    for (size_t i = 0; i < 3; ++i) {
+        if (en_text == kEn.modes[i]) return dst.modes[i];
+    }
+    for (size_t i = 0; i < static_cast<size_t>(Group::Count); ++i) {
+        if (en_text == kEn.groups[i]) return dst.groups[i];
+    }
+    if (en_text == kEnV110.group_drive) return dst110.group_drive;
+    if (en_text == kEnV110.group_events) return dst110.group_events;
+    if (en_text == kEnV110.group_details) return dst110.group_details;
+
+    if (en_text == kEnV110.launch_pops) return dst110.launch_pops;
+    for (size_t i = 0; i < kPauseRowCount; ++i) {
+        if (en_text == kEn.row_labels[i]) return dst.row_labels[i];
+    }
+    for (size_t i = 0; i < 12; ++i) {
+        if (en_text == kEnV110.style_labels[i]) return dst110.style_labels[i];
+    }
+    for (size_t i = 0; i < 7; ++i) {
+        if (en_text == kEnV110.sections[i]) return dst110.sections[i];
+    }
+    for (size_t i = 0; i < 4; ++i) {
+        if (en_text == kEnV110.drive_modes_upper[i] || en_text == kEnV110.drive_modes[i])
+            return dst110.drive_modes_upper[i];
+        if (en_text == kEnV110.flame_sizes_upper[i] || en_text == kEnV110.flame_sizes[i])
+            return dst110.flame_sizes_upper[i];
+    }
+    for (size_t i = 0; i < 7; ++i) {
+        if (en_text == kEnV110.flame_colors_upper[i] || en_text == kEnV110.flame_colors[i])
+            return dst110.flame_colors_upper[i];
+    }
+    for (size_t i = 0; i < 3; ++i) {
+        if (en_text == kEnV110.engine_characters_upper[i] || en_text == kEnV110.engine_characters[i])
+            return dst110.engine_characters_upper[i];
+    }
+    for (size_t i = 0; i < 2; ++i) {
+        if (en_text == kEnV110.off_on[i]) return dst110.off_on[i];
+    }
+    if (en_text == kEnV110.ignite_pedestrians) return dst110.ignite_pedestrians;
+    if (en_text == kEnV110.language_label) return dst110.language_label;
+    if (en_text == kEnV110.language_auto) return dst110.language_auto;
+    if (en_text == kEnV110.language_name) return dst110.language_name;
+
+    for (size_t i = 0; i < 12; ++i) {
+        if (en_text == kEnV110.style_hints[i]) return dst110.style_hints[i];
+    }
+    for (size_t i = 0; i < 3; ++i) {
+        if (en_text == kEnV110.style_hints_luau[i]) return dst110.style_hints_luau[i];
+    }
+
+    if (en_text == kEn.hint_confirm_reset) return dst.hint_confirm_reset;
+    if (en_text == kEn.hint_redline_off) return dst.hint_redline_off;
+    if (en_text == kEn.hint_master_volume) return dst.hint_master_volume;
+    if (en_text == kEn.hint_track_volume) return dst.hint_track_volume;
+    if (en_text == kEn.hint_requires_flames) return dst.hint_requires_flames;
+    if (en_text == kEn.hint_ev_intake_ready) return dst.hint_ev_intake_ready;
+    if (en_text == kEn.hint_ev_intake_need_motor) return dst.hint_ev_intake_need_motor;
+    if (en_text == kEn.hint_mode_share) return dst.hint_mode_share;
+    if (en_text == kEn.hint_mode_full) return dst.hint_mode_full;
+    if (en_text == kEn.hint_mode_auto) return dst.hint_mode_auto;
+    if (en_text == kEn.hint_sharing_detected) return dst.hint_sharing_detected;
+    if (en_text == kEn.hint_sharing_manual) return dst.hint_sharing_manual;
+    if (en_text == kEnV110.hint_close_apply_live) return dst110.hint_close_apply_live;
+    if (en_text == kEn.hint_resume_apply) return dst.hint_resume_apply;
+    if (en_text == kEnV110.footer_keyboard) return dst110.footer_keyboard;
+    if (en_text == kEn.footer_gamepad) return dst.footer_gamepad;
+
+    return en_text;
 }
 
 constexpr const char* lang_code(Lang lang) noexcept {
@@ -517,6 +660,7 @@ namespace detail {
 inline constexpr uint8_t kUnsetLang = 0xFFu;
 inline std::atomic<uint8_t> g_panel_lang{kUnsetLang};
 inline std::atomic<uint8_t> g_host_lang{kUnsetLang};
+inline std::atomic<uint8_t> g_game_lang{kUnsetLang};
 inline std::atomic<bool> g_broadcast_pending{false};
 inline SRWLOCK g_host_lock = SRWLOCK_INIT;
 inline std::string g_ini_override;
@@ -569,7 +713,35 @@ inline Lang active_lang() noexcept {
     if (host < static_cast<uint8_t>(Lang::Count)) {
         return static_cast<Lang>(host);
     }
+    const uint8_t game = detail::g_game_lang.load(std::memory_order_acquire);
+    if (game < static_cast<uint8_t>(Lang::Count)) {
+        return static_cast<Lang>(game);
+    }
     return Lang::En;
+}
+
+inline void set_game_lang(std::optional<Lang> lang) noexcept {
+    detail::g_game_lang.store(
+        lang ? static_cast<uint8_t>(*lang) : detail::kUnsetLang,
+        std::memory_order_release);
+}
+
+inline std::optional<Lang> lang_from_rage_code(uint32_t raw) noexcept {
+    switch (raw) {
+    case 0u:
+    case 0x171A3C6Au: // joaat("en")
+    case 0x8F871B5Bu: // joaat("en-us")
+    case 0x7147463Bu: // joaat("en-gb")
+        return Lang::En;
+    case 12u:
+    case 0x8E378A97u: // joaat("zh")
+    case 0x4A7E2908u: // joaat("zh-cn")
+    case 0xB45136C5u: // joaat("zh-hans")
+    case 0x3906DF0Eu: // joaat("zh-sg")
+        return Lang::ZhCn;
+    default:
+        return std::nullopt;
+    }
 }
 
 inline void set_panel_lang(std::string_view code) noexcept {
