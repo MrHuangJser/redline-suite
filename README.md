@@ -9,6 +9,8 @@ Engine sound, turbo, supercharger, exhaust pops, flames and downshifts for GTA V
 
 **149 engine profiles** · **8 electric and hybrid profiles** · **10,057 sounds** · **4 drive modes** · **7 volume levels**
 
+**Language:** English · [简体中文](README.zh-CN.md)
+
 [**Redline Manager for Windows**](https://github.com/ywsav/redline-suite/releases/download/v1.1.0/Redline-Manager-1.0.5.exe) · [**Download Redline 1.1.0 · Full install**](https://github.com/ywsav/redline-suite/releases/download/v1.1.0/Redline-1.1.0-FULL.zip) · [**Update from complete 1.0.9**](https://github.com/ywsav/redline-suite/releases/download/v1.1.0/Redline-1.1.0-UPDATE-from-1.0.9.zip) · [**Watch the showcase**](https://youtu.be/r12GhWq3ho4) · [**Join the Discord**](https://discord.gg/Pkmt8JjHfd) · [Install](#install) · [Quick fixes](#quick-fixes) · [What each part does](#what-each-part-does) · [How to set it off](#how-to-set-it-off) · [Car list](#engine-profiles)
 
 </div>
@@ -172,7 +174,9 @@ Downshift rev-match blips and EV intake sound default to off. Auto mode can hold
 | Crowd reactions, Rev replies, Parked alarms | On or off. Rev replies and Parked alarms need Show mode. |
 | Nitrous effects, Room reflections, Add-on matching | On or off |
 
-There is also one switch for the whole mod, and **Restore defaults**. Prefer a shortcut? Choose **VISE + Ctrl+F7** in Manager > Help & logs and restart the game.
+There is also one switch for the whole mod, **Language** (`Auto` / `English` / `简体中文`), and **Restore defaults**. Prefer a shortcut? Choose **VISE + Ctrl+F7** in Manager > Help & logs and restart the game.
+
+In **Auto** mode, Redline detects the active VISE / game language and falls back to English. New locales can be added in `scripts/lib/redline_i18n.luau` and `src/redline_i18n.hpp`. Note that the 1.1.0 prebuilt `Spool.asi` (`0.47-road.6`) Pause and `Ctrl+F7` overlay stays in English until 1.1.0 C++ source is published in `src/`, while **VISE > Extensions & Custom Menus > Redline Suite** and in-game notifications are localized.
 
 ## Volume controls
 
