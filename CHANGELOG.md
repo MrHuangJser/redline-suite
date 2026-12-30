@@ -1,3 +1,29 @@
+# Redline 1.1.0 | Engine Audio Overhaul, Part 2
+
+**Vehicle audio**
+
+- The new engine playback system now covers all 149 combustion profiles. The eight electric profiles stay separate. Some cars share recordings or use a close match.
+- New Annis Elegy (Skyline) RB26DETT set from KCMIR0. It is still experimental and a work in progress. New startup, running sound and lift-off for the 1997 Penumbra FF.
+- Smoother idle and light throttle. Milder stock Asterope (asterope2, Camry) and Allander (RAV4).
+- New supercharger whine. Downshift blips use each profile's own sounds.
+- Engines you leave running, and one nearby traffic car at a time, can be heard from outside.
+- Echo in garages and tunnels, with its own switch.
+- Pop sounds are prepared ahead of time and nearby voices are limited, to reduce spikes.
+
+**Controls and style**
+
+- Launch pops now need handbrake + brake + throttle. Handbrake + throttle lets you rev freely.
+- Street, Quiet, Race and Show modes. Auto, Touring and Sport engine character. Six flame colors and four sizes.
+- Optional Show events: Rev replies and Parked alarms, both off by default. A separate setting for repeated flame hits on pedestrians is also off by default.
+- More crowd reactions. Experimental nitrous effects. Twelve known add-on cars can use an existing profile.
+
+**Menus and Manager 1.0.5**
+
+- Smaller menu sections in VISE Extensions, and an optional Ctrl+F7 shortcut set in the Manager.
+- The Manager finds more runner folders, can save a problem report and recognizes older Redline backups.
+
+Tested in stages on VODKA Continued, with the last menu checks on VISE 1.2.2.
+
 # Redline Manager 1.0.4 | Update check
 
 Manager only. Redline itself stays at 1.0.9.
