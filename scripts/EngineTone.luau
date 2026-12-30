@@ -2064,6 +2064,38 @@ if vise.events and vise.events.on and vise.events.emit then
         if not suiteEdge then resetDelivery() end
         if not suiteEv then stopMotor() end
     end)
+    vise.events.on("redline.traffic",function(raw)
+        if type(raw)~="string" then return end
+        local vals={}
+        for tok in string.gmatch(raw,"([^,]+)") do
+            local n=tonumber(tok)
+            if not n or n~=n or n==math.huge or n==-math.huge then return end
+            table.insert(vals,n)
+        end
+        if #vals~=8 then return end
+        local vol=math.clamp(vals[1],0,1)
+        local c3=math.clamp(vals[2],0.05,1.5)
+        local c1=math.clamp(vals[3],0.05,1.5)
+        local rad=math.clamp(vals[4],8,60)
+        local keep=math.max(rad+1,math.clamp(vals[5],10,64))
+        local pwr=math.clamp(vals[6],0.5,5.0)
+        local softStock=math.clamp(vals[7],0,1)
+        local softTuned=math.clamp(vals[8],0,1)
+        CONFIG.trafficVolume=vol
+        CONFIG.trafficCabinThird=c3
+        CONFIG.trafficCabinFirst=c1
+        CONFIG.trafficRadius=rad
+        CONFIG.trafficKeepRadius=keep
+        CONFIG.trafficRolloffPower=pwr
+        CONFIG.trafficMinSoftnessStock=softStock
+        CONFIG.trafficMinSoftnessTuned=softTuned
+        near.parts=0
+        if vol<=0 then
+            near.pending=nil
+            near.cancel()
+            near.audible=false
+        end
+    end)
     pcall(vise.events.emit,"redline.request",true)
 end
 vise.on_unload(function()
