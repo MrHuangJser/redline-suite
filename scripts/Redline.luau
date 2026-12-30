@@ -17,11 +17,14 @@ if not (okI18n and type(i18n)=="table" and type(i18n.t)=="function") then
         row_14="Turbo flutter",row_15="Shift pops",row_16="Rev limiter pops",row_17="Big flames",row_18="EV intake sound",
         row_1_desc="Stopped with a tuned exhaust, hold brake, throttle and handbrake together (L2 + R2 + X on PlayStation). Handbrake + throttle alone free-revs.",
         row_18_desc="Optional air sound under load. Requires Electric motors.",
-        level_fmt="Redline volume - {1}%",level_desc="Redline audio only. Lower by 10%, then wrap to 100%. Use VISE Plugins for left and right.",
+        level_fmt="Redline volume - {1}%",level_label="Redline volume",
+        level_desc="Redline audio only. Lower by 10%, then wrap to 100%. Use VISE Plugins for left and right.",
+        level_slider_desc="Master volume scale for Redline Suite audio only. Does not change game audio.",
         mix_1="Exhaust heat glow",mix_2="Hot exhaust smoke",mix_3="Engine and starts",mix_4="Player pops",
         mix_5="Turbo spool",mix_6="Supercharger",mix_7="Blow-off and flutter",mix_8="Downshift blips",
         mix_heat_desc="Requires Exhaust flames. Pops stay independent.",mix_vol_fmt="{1} volume - {2}%",
         mix_vol_desc="Select to lower by 10%. Wraps to 100% after mute. Use VISE Plugins for sliders.",
+        mix_slider_desc="Adjust this component's mix level independently (0% mutes, 100% is default).",
         style_fmt="{1} - {2}",opt_off="Off",opt_on="On",
         style_1="Drive mode",style_1_opt_1="Street",style_1_opt_2="Quiet",style_1_opt_3="Race",style_1_opt_4="Show",
         style_1_desc="Street keeps your mix. Quiet holds pops. Show unlocks optional events.",
@@ -42,15 +45,35 @@ if not (okI18n and type(i18n)=="table" and type(i18n.t)=="function") then
         flamecontact_label="Ignite pedestrians on repeated hits",
         flamecontact_desc="Show only. Two large bursts must hit the same pedestrian. Fire can cause harm and attract police.",
         group_1="Audio levels",group_2="Engine and shifts",group_3="Pops and exhaust",group_4="Flames and heat",
-        group_5="Turbo and supercharger",group_6="Street reactions",group_7="Compatibility and reset",
+        group_5="Turbo and supercharger",group_6="Street reactions",group_7="Compatibility and reset",group_8="Traffic audio",
+        section_suite="Suite",
         section_fmt="{1}  >",section_desc="Open Redline settings.",
         home_root="<  Redline Suite",home_fmt="<  Redline Suite  /  {1}",home_desc="Return to all sections.",
         next_label="Next setting",next_fmt="Next setting  ({1}/{2})",next_desc="Cycle through settings when VISE is nearly full.",
+        traffic_vol_fmt="Traffic engine volume - {1}%",traffic_vol_label="Traffic engine volume",
+        traffic_vol_desc="Controls synthesized engine tone volume on nearby NPC traffic vehicles. 0% disables ambient traffic engine audio completely; 50% is the balanced default.",
+        traffic_cabin_label="Traffic cabin insulation",
+        traffic_cabin_opt_1="Off",traffic_cabin_opt_2="Light",traffic_cabin_opt_3="Balanced",traffic_cabin_opt_4="Heavy",
+        traffic_cabin_desc="Reduces surrounding traffic engine volume while driving inside your own vehicle, with stronger insulation in first-person cockpit view so your own engine stays clear.",
+        traffic_range_label="Traffic audible range",
+        traffic_range_opt_1="Near (16 m)",traffic_range_opt_2="Balanced (24 m)",traffic_range_opt_3="Far (34 m)",
+        traffic_range_desc="Sets how far nearby traffic engine audio reaches and how quickly distant cars fade out. Near keeps busy intersections tight; Far widens street presence.",
+        traffic_soft_label="Traffic tone softness",
+        traffic_soft_opt_1="Crisp (Raw)",traffic_soft_opt_2="Natural",traffic_soft_opt_3="Soft",
+        traffic_soft_desc="Smooths high-frequency exhaust harshness on everyday stock commuters while letting modified sports traffic retain a more distinct mechanical note.",
+        tab_1="Overview & Volume",tab_2="Traffic Audio",tab_3="Engine & Shifts",
+        tab_4="Exhaust & Flames",tab_5="Boost & Street",tab_6="System",
+        compat_label="Exhaust compatibility",
         compat_mode_1="Auto",compat_mode_2="Share",compat_mode_3="Full",compat_sharing=" (sharing)",
         compat_fmt="Exhaust compatibility - {1}{2}",
         compat_desc="Auto detects KZIOX and Backfire.asi. Share holds exhaust and turbo. Full uses your saved choices.",
+        lang_label="Language",lang_auto_opt="Auto ({1})",
         lang_auto_fmt="Language - Auto ({1})",lang_explicit_fmt="Language - {1}",
         lang_desc="Auto follows VISE or game language (defaults to English). Select to switch.",
+        pause_top_label="Show in Pause Menu",
+        pause_top_desc="Pin Redline Suite directly on the top-level Pause Menu in addition to VISE Plugins.",
+        quick_hint_tabs="Switch Tab",quick_hint_adjust="Adjust",quick_hint_select="Select",quick_hint_close="Close",
+        quick_footer="Live In-Car Quick Menu (Ctrl+F7)",
         reset_label="Restore defaults",reset_desc="Reset settings. Downshift blips and EV intake default to off.",
         notice_backfire_held="Backfire.asi detected. Redline exhaust effects held.",
         notice_backfire_full="Backfire.asi detected. Full mode allows overlapping exhaust.",
@@ -306,6 +329,70 @@ bus.on("redline.editstyle",function(edit)setStyle(edit,false)end)
 local fireKey="redline.contact.v1"
 local readFire,storedFire=pcall(function()return db.get(fireKey) end)
 local contact,saveContact=readFire and storedFire=="1",false
+local trafficKey="redline.traffic.v1"
+local TRAFFIC_CABIN={{1.00,0.85},{0.75,0.55},{0.55,0.38},{0.35,0.22}}
+local TRAFFIC_RANGE={{16,18,2.6},{24,26,2.2},{34,36,1.8}}
+local TRAFFIC_SOFT={{0.00,0.00},{0.38,0.18},{0.58,0.32}}
+local trafficVol,trafficCabin,trafficRange,trafficSoft=50,2,1,1
+local saveTraffic=false
+local function trafficSnapshot()
+    return string.format("%d,%d,%d,%d",trafficVol,trafficCabin,trafficRange,trafficSoft)
+end
+local function trafficEnginePayload(useDefaults,isMaster)
+    local vol=useDefaults and 50 or (isMaster and trafficVol or 0)
+    local ci=useDefaults and 2 or trafficCabin
+    local ri=useDefaults and 1 or trafficRange
+    local si=useDefaults and 1 or trafficSoft
+    local tVol=(vol/100)*0.50
+    local cp=TRAFFIC_CABIN[ci+1] or TRAFFIC_CABIN[3]
+    local rp=TRAFFIC_RANGE[ri+1] or TRAFFIC_RANGE[2]
+    local sp=TRAFFIC_SOFT[si+1] or TRAFFIC_SOFT[2]
+    return string.format("%.3f,%.3f,%.3f,%d,%d,%.2f,%.3f,%.3f",
+        tVol,cp[1],cp[2],rp[1],rp[2],rp[3],sp[1],sp[2])
+end
+local function parseTrafficField(tok,minV,maxV,cur,allowWildcard)
+    if allowWildcard and tok=="." then return cur end
+    if type(tok)~="string" or not tok:match("^%d+$") then return nil end
+    local n=tonumber(tok)
+    if not n or n<minV or n>maxV then return nil end
+    return n
+end
+local function applyTrafficString(raw,opening)
+    if type(raw)~="string" then return end
+    local a,b,c,d=raw:match("^([^,]+),([^,]+),([^,]+),([^,]+)$")
+    if not a then return end
+    local wild=not opening
+    local nv=parseTrafficField(a,0,100,trafficVol,wild)
+    local nc=parseTrafficField(b,0,3,trafficCabin,wild)
+    local nr=parseTrafficField(c,0,2,trafficRange,wild)
+    local ns=parseTrafficField(d,0,2,trafficSoft,wild)
+    if nv==nil or nc==nil or nr==nil or ns==nil then return end
+    if nv==trafficVol and nc==trafficCabin and nr==trafficRange and ns==trafficSoft then return end
+    trafficVol,trafficCabin,trafficRange,trafficSoft=nv,nc,nr,ns
+    if not opening then saveTraffic,send,changed=true,true,true end
+end
+local function setTraffic(vol,cabin,range,soft)
+    local nv=vol~=nil and math.clamp(math.floor(vol+0.5),0,100) or trafficVol
+    local nc=cabin~=nil and math.clamp(math.floor(cabin+0.5),0,3) or trafficCabin
+    local nr=range~=nil and math.clamp(math.floor(range+0.5),0,2) or trafficRange
+    local ns=soft~=nil and math.clamp(math.floor(soft+0.5),0,2) or trafficSoft
+    if nv==trafficVol and nc==trafficCabin and nr==trafficRange and ns==trafficSoft then return end
+    trafficVol,trafficCabin,trafficRange,trafficSoft=nv,nc,nr,ns
+    saveTraffic,send,changed=true,true,true
+end
+local readTraffic,savedTraffic=pcall(function() return db.get(trafficKey) end)
+if readTraffic then applyTrafficString(savedTraffic,true) end
+local function trafficVolLabel() return t("traffic_vol_fmt",trafficVol) end
+local function trafficCabinLabel() return t("style_fmt",t("traffic_cabin_label"),t("traffic_cabin_opt_"..(trafficCabin+1))) end
+local function trafficRangeLabel() return t("style_fmt",t("traffic_range_label"),t("traffic_range_opt_"..(trafficRange+1))) end
+local function trafficSoftLabel() return t("style_fmt",t("traffic_soft_label"),t("traffic_soft_opt_"..(trafficSoft+1))) end
+bus.on("redline.edittraffic",function(raw) applyTrafficString(raw,false) end)
+bus.on("redline.editcontact",function(raw)
+    local v=nil
+    if raw=="1" or raw==true then v=true
+    elseif raw=="0" or raw==false then v=false end
+    if v~=nil and contact~=v then contact,saveContact,send,changed=v,true,true,true end
+end)
 local function publish(bits,reset)
     local effective=reset and standard or style
     local selected=effective:sub(1,1)
@@ -333,6 +420,7 @@ local function publish(bits,reset)
     -- Only the optional EV air layer. The synth ramps it without restarting the motor.
     bus.emit("enginetone.motion",(bits:sub(9,9)=="1" and bits:sub(18,18)=="1") and "A1" or "A0")
     bus.emit("redline.boost","B"..bits:sub(10,14))
+    bus.emit("redline.traffic",trafficEnginePayload(reset==true,master))
 end
 local function enabled(i)
     if i==0 then return master end
@@ -348,12 +436,16 @@ local function change(i,on)
 end
 local function restore()
     contact,saveContact=false,true
+    trafficVol,trafficCabin,trafficRange,trafficSoft,saveTraffic=50,2,1,1,true
     setStyle(standard,false)
     setLevel("A")
     mix,saveMix,changed=normal,true,true
     setMode(0)
     flags,master,send,save,saveAir=defaults,true,true,true,true
 end
+bus.on("redline.editreset",function(raw)
+    if raw=="1" or raw==true then restore() end
+end)
 
 
 local menuLib,bridge,page
@@ -393,6 +485,7 @@ local groupItems={
     {"option10","option11","option14","option12"},
     {"style5","style8","style9","style6","style7"},
     {"style12","compat","lang","reset"},
+    {"traffic_vol","traffic_cabin","traffic_range","traffic_soft"},
 }
 local function organize(p)
     if type(p._items)~="table" or type(p._items_by_id)~="table" then return end
@@ -469,6 +562,10 @@ local function refreshPageLocale()
         setItemText(page,"style"..i,styleLabel(i),styleDesc(i))
     end
     setItemText(page,"flamecontact",t("flamecontact_label"),t("flamecontact_desc"))
+    setItemText(page,"traffic_vol",trafficVolLabel(),t("traffic_vol_desc"))
+    setItemText(page,"traffic_cabin",trafficCabinLabel(),t("traffic_cabin_desc"))
+    setItemText(page,"traffic_range",trafficRangeLabel(),t("traffic_range_desc"))
+    setItemText(page,"traffic_soft",trafficSoftLabel(),t("traffic_soft_desc"))
     setItemText(page,"compat",compatLabel(),t("compat_desc"))
     setItemText(page,"lang",langLabel(),t("lang_desc"))
     setItemText(page,"reset",t("reset_label"),t("reset_desc"))
@@ -524,6 +621,19 @@ local function extensions()
     p:add_toggle("flamecontact",t("flamecontact_label"),t("flamecontact_desc"),contact,function(v)
         if type(v)=="boolean" and contact~=v then contact,saveContact,send,changed=v,true,true,true end
     end)
+    p:add_action("traffic_vol",trafficVolLabel(),t("traffic_vol_desc"),function()
+        local step=math.floor(trafficVol/10+0.5)
+        setTraffic(((step+10)%11)*10,nil,nil,nil)
+    end)
+    p:add_action("traffic_cabin",trafficCabinLabel(),t("traffic_cabin_desc"),function()
+        setTraffic(nil,(trafficCabin+1)%4,nil,nil)
+    end)
+    p:add_action("traffic_range",trafficRangeLabel(),t("traffic_range_desc"),function()
+        setTraffic(nil,nil,(trafficRange+1)%3,nil)
+    end)
+    p:add_action("traffic_soft",trafficSoftLabel(),t("traffic_soft_desc"),function()
+        setTraffic(nil,nil,nil,(trafficSoft+1)%3)
+    end)
     p:add_action("compat",compatLabel(),t("compat_desc"),function()
         setMode((compat+1)%3)
     end)
@@ -575,6 +685,10 @@ local function poll(dt,isPaused)
         page:set_label("compat",compatLabel())
         page:set_label("lang",langLabel())
         page:set_label("level",levelLabel())
+        page:set_label("traffic_vol",trafficVolLabel())
+        page:set_label("traffic_cabin",trafficCabinLabel())
+        page:set_label("traffic_range",trafficRangeLabel())
+        page:set_label("traffic_soft",trafficSoftLabel())
         page:set_toggle("master",master)
         page:set_toggle("flamecontact",contact)
         for _,i in order do page:set_toggle("option"..i,enabled(i)) end
@@ -593,6 +707,56 @@ end
 
 -- Read only. Let the game handle Escape and controller Start normally.
 local suspended,previous,still,grace=false,nil,0,0
+local quickUi=nil
+do
+    local okQuick,QuickUI=pcall(require,"redline_quick_ui")
+    if okQuick and type(QuickUI)=="table" and type(QuickUI.new)=="function" then
+        local okInst,inst=pcall(QuickUI.new,{
+            i18n=i18n,
+            t=t,
+            getActiveLocale=function() return activeLocale end,
+            getLangSetting=function() return langSetting end,
+            setLangSetting=setLangSetting,
+            getMaster=function() return master end,
+            setMaster=function(v) change(0,v) changed=true end,
+            getOption=function(i) return enabled(i) end,
+            setOption=function(i,v) change(i,v) changed=true end,
+            getLevelPercent=function() return 10*tonumber(level,16) end,
+            setLevelPercent=function(pct)
+                local step=math.clamp(math.floor(pct/10+0.5),0,10)
+                setLevel(string.format("%X",step))
+            end,
+            getMixBool=function(i) return mix:sub(i,i)=="1" end,
+            setMixBool=function(i,v) setMix(i,v and "1" or "0") end,
+            getMixPercent=function(i) return 10*tonumber(mix:sub(i,i),16) end,
+            setMixPercent=function(i,pct)
+                local step=math.clamp(math.floor(pct/10+0.5),0,10)
+                setMix(i,string.format("%X",step))
+            end,
+            getStyle=function(i) return tonumber(style:sub(i,i)) or 0 end,
+            setStyle=function(i,val)
+                setStyle(style:sub(1,i-1)..tostring(val)..style:sub(i+1),false)
+            end,
+            getContact=function() return contact end,
+            setContact=function(v)
+                if type(v)=="boolean" and contact~=v then contact,saveContact,send,changed=v,true,true,true end
+            end,
+            getTraffic=function() return trafficVol,trafficCabin,trafficRange,trafficSoft end,
+            setTraffic=setTraffic,
+            getCompat=function() return compat end,
+            setCompat=setMode,
+            isSharing=sharing,
+            restore=restore,
+        })
+        if okInst and inst then
+            quickUi=inst
+            vise.log("[Redline] Native-sprite ui_kit quick menu ready (Ctrl+F7)")
+        end
+    end
+end
+bus.on("redline.quickmenu",function()
+    if quickUi then quickUi:toggle(suspended) end
+end)
 local unsupported={}
 local function hit(fn,name)
     if not fn or unsupported[name] then return false end
@@ -649,7 +813,8 @@ vise.on_tick(function(dt)
         end
     end
     if scan<=#times then scanStartup(dt) end
-    if master or suspended then pauseStep(dt) end
+    if master or suspended or (quickUi and quickUi:is_open()) then pauseStep(dt) end
+    if quickUi and (changed or localeDirty) then quickUi:mark_dirty() end
     if not initialized then mount()
     elseif bridge then
         if retry>0 then
@@ -663,15 +828,22 @@ vise.on_tick(function(dt)
             end
         end
     end
+    if quickUi then
+        if changed or localeDirty then quickUi:mark_dirty() end
+        quickUi:tick(stepDt,suspended)
+    end
     if not send then return end
     send=false
     announce()
     pcall(bus.emit,"redline.lang",activeLocale)
     pcall(bus.emit,"redline.panel","L"..activeLocale)
+    pcall(bus.emit,"redline.panel","N"..langSetting)
     pcall(bus.emit,"redline.panel","C"..tostring(compat)..((detected or external) and "1" or "0"))
     pcall(bus.emit,"redline.panel","G"..level)
     pcall(bus.emit,"redline.panel","M"..mix)
     pcall(bus.emit,"redline.panel","D"..style)
+    pcall(bus.emit,"redline.panel","F"..(contact and "1" or "0"))
+    pcall(bus.emit,"redline.panel","T"..trafficSnapshot())
     pcall(bus.emit,"redline.panel",snapshot())
     if saveLang then
         saveLang=false
@@ -683,6 +855,12 @@ vise.on_tick(function(dt)
         local contactVal=contact and "1" or "0"
         local storedContact=pcall(function()assert(db.set(fireKey,contactVal)~=false and db.get(fireKey)==contactVal)end)
         vise.log("[Redline] Show flame contact "..contactVal..(storedContact and " saved" or " session only"))
+    end
+    if saveTraffic then
+        saveTraffic=false
+        local trafficVal=trafficSnapshot()
+        local storedTraffic=pcall(function()assert(db.set(trafficKey,trafficVal)~=false and db.get(trafficKey)==trafficVal)end)
+        vise.log("[Redline] Traffic audio "..trafficVal..(storedTraffic and " saved" or " session only"))
     end
     if styleSave then
         styleSave=false
@@ -737,6 +915,7 @@ vise.on_tick(function(dt)
     end
 end)
 vise.on_unload(function(reason)
+    if quickUi then pcall(function() quickUi:destroy() end) end
     pcall(bus.emit,"redline.panel","U")
     suspended=false
     announce()
