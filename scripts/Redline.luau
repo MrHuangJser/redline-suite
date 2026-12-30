@@ -1,6 +1,6 @@
--- Redline Automotive Overhaul 1.0.9 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
+-- Redline Automotive Overhaul 1.1.0 | Copyright (c) 2026 ywsav (Aries). All rights reserved.
 -- Official author: ywsav. No reuploads, edits for release, or reuse in other mods without permission. See LICENSE.txt.
--- Redline Suite 1.0.9. Settings revision 8. VISE Extensions and VISE Plugins share one settings owner. No window, cursor or key bindings.
+-- Redline Suite 1.1.0. Settings revision 9. VISE Extensions and VISE Plugins share one settings owner. No window, cursor or key bindings.
 local bus,db=vise.events,vise.storage
 if not (bus and bus.on and bus.emit) then
     vise.log("[Redline] Event bus unavailable. Component defaults active.")
@@ -138,7 +138,63 @@ bus.on("redline.editmix",function(v)
         if code~="." then setMix(i,code) end
     end
 end)
+-- Versioned separately so older builds never misread style values as switches.
+local styleRows={
+    {"Drive mode",{"Street", "Quiet", "Race", "Show"},"Street keeps your mix. Quiet holds pops. Show unlocks optional events."},
+    {"Flame color",{"Fitted", "Amber", "Blue", "Violet", "Red", "Green", "White"},"Player flames only. Nitrous keeps its blue tint."},
+    {"Flame size",{"Normal", "Small", "Medium", "Large"},"Player only. Heat, traffic and frame protection stay independent."},
+    {"Engine character",{"Auto", "Touring", "Sport"},"Changes the engine load blend. No changes to power or gear ratios."},
+    {"Crowd reactions",{"Off", "On"},"Bystanders may watch, film, approach, cheer or disapprove."},
+    {"Noise warnings",{"Off", "On"},"Nearby officers can warn you after repeated loud events."},
+    {"One star after warning",{"Off", "On"},"Show only. Requires a visible warning and repeated noise."},
+    {"Rev replies",{"Off", "On"},"Show mode. Rev and release beside slow traffic. A nearby driver can rev back. Requires engine audio."},
+    {"Parked alarms",{"Off", "On"},"Show mode. Loud revs or pops near empty parked cars can set off several alarms."},
+    {"Nitrous effects",{"Off", "On"},"Requires fitted NOS. Follows burble and flame switches."},
+    {"Room reflections",{"Off", "On"},"Engine reflections in covered spaces. Changes apply on resume."},
+    {"Add-on matching",{"Off", "On"},"Only exact known aliases. Unknown vehicles keep original audio."},
+}
+local styleKey,standard="redline.style.v1","000011000111"
+local style,styleSave=standard,false
+local function setStyle(edit,opening)
+    if type(edit)~="string" or #edit~=#styleRows then return end
+    local result=style
+    for i,row in styleRows do
+        local c=edit:sub(i,i)
+        if c~="." or opening then
+            if not c:match("^%d$") or not row[2][tonumber(c)+1] then return end
+            result=result:sub(1,i-1)..c..result:sub(i+1)
+        end
+    end
+    if result==style then return end
+    style=result
+    if not opening then styleSave,send,changed=true,true,true end
+end
+local loadedStyle,priorStyle=pcall(function()return db.get(styleKey)end)
+if loadedStyle then setStyle(priorStyle,true) end
+local function styleLabel(i)
+    local row=styleRows[i]
+    return row[1].." - "..row[2][tonumber(style:sub(i,i))+1]
+end
+bus.on("redline.editstyle",function(edit)setStyle(edit,false)end)
+local fireKey="redline.contact.v1"
+local readFire,storedFire=pcall(function()return db.get(fireKey) end)
+local contact,saveContact=readFire and storedFire=="1",false
 local function publish(bits,reset)
+    local effective=reset and standard or style
+    local selected=effective:sub(1,1)
+    if not reset and not master then effective="000000000000"
+    elseif selected=="1" or (sharing() and not reset) then
+        effective=effective:sub(1,4).."000000"..effective:sub(11)
+        if selected=="1" then bits="0000".."0"..bits:sub(6,7).."0"..bits:sub(9,12).."00000"..bits:sub(18) end
+    elseif selected~="3" then
+        effective=effective:sub(1,6).."000"..effective:sub(10)
+    elseif bits:sub(2,2)~="1" then
+        effective=effective:sub(1,6).."0"..effective:sub(8)
+    end
+    if effective:sub(6,6)=="0" then effective=effective:sub(1,6).."0"..effective:sub(8) end
+    bus.emit("redline.style",effective)
+    bus.emit("redline.contact",not reset and master and contact and not sharing() and selected=="3"
+        and bits:sub(3,3)=="1" and bits:sub(17,17)=="1" and "1" or "0")
     local v=reset and normal or mix
     local scale=reset and "A" or level
     bus.emit("redline.level",scale)
@@ -164,6 +220,8 @@ local function change(i,on)
     if i==18 then saveAir=true else save=true end
 end
 local function restore()
+    contact,saveContact=false,true
+    setStyle(standard,false)
     setLevel("A")
     mix,saveMix,changed=normal,true,true
     setMode(0)
@@ -197,6 +255,67 @@ bus.on("redline.edit",function(mask)
 end)
 
 -- The VISE library aggregates other add-ons and routes by unique menu id.
+-- Only publish the visible Redline rows. VISE combines all scripts into
+-- one bounded document. Keep all 43 original callbacks and setting IDs.
+local compact,showRows=false,nil
+local function organize(p)
+    if type(p._items)~="table" or type(p._items_by_id)~="table" then return end
+    local groups={
+        {"Audio levels","level","mix3","mix4","mix5","mix6","mix7","mix8"},
+        {"Engine and shifts","option6","option7","option8","option5","style4","style11","option9","option18"},
+        {"Pops and exhaust","option1","option2","option15","option16","option13","option4"},
+        {"Flames and heat","option3","option17","mix1","mix2","style2","style3","flamecontact","style10"},
+        {"Turbo and supercharger","option10","option11","option14","option12"},
+        {"Street reactions","style5","style8","style9","style6","style7"},
+        {"Compatibility and reset","style12","compat","reset"},
+    }
+    local all=p._items_by_id
+    local home={"master","style1"}
+    local flat=table.clone(home)
+    local pos=1
+    for i,g in groups do
+        local key="section"..i
+        table.insert(home,key)
+        for j=2,#g do table.insert(flat,g[j]) end
+        p:add_action(key,g[1].."  >","Open Redline settings.",function() showRows(i) end)
+    end
+    p:add_action("home","<  Redline Suite","Return to all sections.",function() showRows(0) end)
+    p:add_action("next","Next setting","Cycle through settings when VISE is nearly full.",function()
+        pos=pos%#flat+1
+        showRows(0)
+    end)
+    showRows=function(i)
+        local visible={}
+        if compact then
+            visible[1]=all.next
+            visible[2]=all[flat[pos]]
+            p:set_label("next","Next setting  ("..pos.."/"..#flat..")")
+        elseif i==0 then
+            for _,id in home do table.insert(visible,(assert(all[id]))) end
+        else
+            local g=groups[i]
+            p:set_label("home","<  Redline Suite  /  "..g[1])
+            visible[1]=all.home
+            for j=2,#g do table.insert(visible,(assert(all[g[j]]))) end
+        end
+        -- The dispatch index stays intact, including hidden rows for edits
+        -- from Pause and the quick menu. Never mutate the shared page list.
+        p._items=visible
+    end
+    showRows(0)
+end
+local function syncPage()
+    if bridge:sync(true) then return true end
+    if showRows and not compact then
+        compact=true
+        showRows(0)
+        if bridge:sync(true) then
+            vise.log("[Redline] VISE Extensions compact mode (shared capacity)")
+            return true
+        end
+    end
+    return false
+end
 local function extensions()
     if not (vise.menu and vise.menu.sync and vise.menu.poll_cmd) then return false end
     local lib=require("menu_bridge")
@@ -205,7 +324,7 @@ local function extensions()
     local p=candidate:add_menu("ywsav.redline","Redline Suite","Engine, exhaust, rev matching and boost")
     p:add_toggle("master","Enable Redline","Keep individual choices when off.",master,function(v) change(0,v) end)
     for _,i in order do
-        p:add_toggle("option"..i,rows[i],i==18 and "Optional air sound under load. Requires Electric motors." or "",enabled(i),function(v) change(i,v) end)
+        p:add_toggle("option"..i,rows[i],i==1 and "Stopped with a tuned exhaust, hold brake, throttle and handbrake together (L2 + R2 + X on PlayStation). Handbrake + throttle alone free-revs." or i==18 and "Optional air sound under load. Requires Electric motors." or "",enabled(i),function(v) change(i,v) end)
     end
     p:add_action("level",levelLabel(),"Redline audio only. Lower by 10%, then wrap to 100%. Use VISE Plugins for left and right.",function()
         setLevel(string.format("%X",(tonumber(level,16)+10)%11))
@@ -220,6 +339,15 @@ local function extensions()
             end)
         end
     end
+    for i,row in styleRows do
+        p:add_action("style"..i,styleLabel(i),row[3],function()
+            local nextValue=(tonumber(style:sub(i,i))+1)%#row[2]
+            setStyle(style:sub(1,i-1)..nextValue..style:sub(i+1),false)
+        end)
+    end
+    p:add_toggle("flamecontact","Ignite pedestrians on repeated hits","Show only. Two large bursts must hit the same pedestrian. Fire can cause harm and attract police.",contact,function(v)
+        if type(v)=="boolean" and contact~=v then contact,saveContact,send,changed=v,true,true,true end
+    end)
     p:add_action("compat",compatLabel(),"Auto detects KZIOX and Backfire.asi. Share holds exhaust and turbo. Full uses your saved choices.",function()
         setMode((compat+1)%3)
     end)
@@ -228,8 +356,9 @@ local function extensions()
         p:set_toggle("master",true)
         for _,i in order do p:set_toggle("option"..i,enabled(i)) end
     end)
+    organize(p)
     bridge,page=candidate,p
-    return candidate:sync(true)
+    return syncPage()
 end
 
 local function mount()
@@ -260,9 +389,11 @@ local function poll(dt,isPaused)
     local cmd=bridge:poll()
     if cmd or changed then interactive=2 end
     if changed then
+        for i=1,#styleRows do page:set_label("style"..i,styleLabel(i)) end
         page:set_label("compat",compatLabel())
         page:set_label("level",levelLabel())
         page:set_toggle("master",master)
+        page:set_toggle("flamecontact",contact)
         for _,i in order do page:set_toggle("option"..i,enabled(i)) end
         for i=1,8 do
             if i<=2 then page:set_toggle("mix"..i,mix:sub(i,i)=="1")
@@ -271,7 +402,7 @@ local function poll(dt,isPaused)
         changed=false
     end
     if failures>0 or (cmd and cmd.menu_id==page.id) or bridge:is_dirty() then
-        assert(bridge:sync(true),"extension sync failed")
+        assert(syncPage(),"extension sync failed")
         if failures>0 then vise.log("[Redline] VISE Extensions & Custom Menus > Redline Suite") end
         failures=0
     end
@@ -325,7 +456,7 @@ vise.on_tick(function(dt)
             retry=failures
             if failures>=4 then
                 bridge=nil
-                vise.log("[Redline] Extensions unavailable. Retaining choices and the pause link.")
+                vise.log("[Redline] Extensions unavailable. Use Pause > VISE Plugins > Redline Suite.")
             end
         end
     end
@@ -335,7 +466,19 @@ vise.on_tick(function(dt)
     pcall(bus.emit,"redline.panel","C"..tostring(compat)..((detected or external) and "1" or "0"))
     pcall(bus.emit,"redline.panel","G"..level)
     pcall(bus.emit,"redline.panel","M"..mix)
+    pcall(bus.emit,"redline.panel","D"..style)
     pcall(bus.emit,"redline.panel",snapshot())
+    if saveContact then
+        saveContact=false
+        local value=contact and "1" or "0"
+        local stored=pcall(function()assert(db.set(fireKey,value)~=false and db.get(fireKey)==value)end)
+        vise.log("[Redline] Show flame contact "..value..(stored and " saved" or " session only"))
+    end
+    if styleSave then
+        styleSave=false
+        local success=pcall(function()assert(db.set(styleKey,style)~=false and db.get(styleKey)==style)end)
+        vise.log("[Redline] "..styleLabel(1).." "..style..(success and " saved" or " session only"))
+    end
     local stored=true
     if saveLevel then
         saveLevel=false
@@ -389,4 +532,4 @@ vise.on_unload(function(reason)
     announce()
     pcall(publish,defaults,true)
 end)
-vise.log("[Redline] Suite 1.0.9 ready (dual menu)")
+vise.log("[Redline] Suite 1.1.0 ready (dual menu)")
