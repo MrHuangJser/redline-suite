@@ -17,6 +17,8 @@ Engine sound, turbo, supercharger, exhaust pops, flames and downshifts for GTA V
 
 ## New in 1.1.0: Engine Audio Overhaul, Part 2
 
+![New in 1.1.0: all 149 combustion profiles, drive modes, flame colors, echo, and an experimental Annis Elegy sound](images/10-new-in-1.1.0.jpg)
+
 **Part 1 started with 11 cars. Part 2 brings the new engine playback system to all 149 combustion profiles.** The eight electric profiles stay separate.
 
 > **Launch pops have moved.** Handbrake + throttle now lets you rev freely. Add the **brake** for launch pops. On PlayStation: **X + R2** to rev, **L2 + R2 + X** for launch pops.
@@ -34,6 +36,8 @@ Engine sound, turbo, supercharger, exhaust pops, flames and downshifts for GTA V
 **Hear it in one drive:** start the Annis Elegy, pull through a couple of gears, then lift and brake into a garage. Leave the engine running, get out and walk around the car.
 
 ## Built on real numbers
+
+![149 engine profiles plus 8 electric and hybrid, 10,057 sounds, 1,000+ recordings measured, 7 volume levels, 4 drive modes](images/9-real-numbers.jpg)
 
 - **1,000+ recordings of real vehicles measured** while building the original profiles.
 - **From single-cylinders to a W16.** Cylinder layout and firing pattern are modeled. A cross-plane V8, a flat-six and an inline-four do not fire the same way, so they are not built the same way.
@@ -56,6 +60,8 @@ Engine sound, turbo, supercharger, exhaust pops, flames and downshifts for GTA V
 ![Side view of a launch flame](images/2-flames-side.jpg)
 
 ## What each part does
+
+![What each part does, with pop strength and flame size by engine level](images/7-parts.jpg)
 
 Redline reads the parts fitted to your car. Change the build and the sound changes with it.
 
@@ -82,6 +88,8 @@ Redline reads the parts fitted to your car. Change the build and the sound chang
 ![Engine bay with the hood open](images/4-engine-bay.jpg)
 
 ## How to set it off
+
+![How to set it off: hold brake, handbrake and throttle for launch pops](images/8-how-to.jpg)
 
 Fit the **top exhaust** first. Flutter only needs a turbo.
 
