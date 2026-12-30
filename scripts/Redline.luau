@@ -70,8 +70,6 @@ if not (okI18n and type(i18n)=="table" and type(i18n.t)=="function") then
         lang_label="Language",lang_auto_opt="Auto ({1})",
         lang_auto_fmt="Language - Auto ({1})",lang_explicit_fmt="Language - {1}",
         lang_desc="Auto follows VISE or game language (defaults to English). Select to switch.",
-        pause_top_label="Show in Pause Menu",
-        pause_top_desc="Pin Redline Suite directly on the top-level Pause Menu in addition to VISE Plugins.",
         quick_hint_tabs="Switch Tab",quick_hint_adjust="Adjust",quick_hint_select="Select",quick_hint_close="Close",
         quick_footer="Live In-Car Quick Menu (Ctrl+F7)",
         reset_label="Restore defaults",reset_desc="Reset settings. Downshift blips and EV intake default to off.",

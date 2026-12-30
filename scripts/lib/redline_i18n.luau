@@ -179,9 +179,6 @@ I18n.LOCALES = {
         lang_explicit_fmt = "Language - {1}",
         lang_desc = "Auto follows VISE or game language (defaults to English). Select to switch.",
 
-        pause_top_label = "Show in Pause Menu",
-        pause_top_desc = "Pin Redline Suite directly on the top-level Pause Menu in addition to VISE Plugins.",
-
         quick_hint_tabs = "Switch Tab",
         quick_hint_adjust = "Adjust",
         quick_hint_select = "Select",
@@ -368,9 +365,6 @@ I18n.LOCALES = {
         lang_auto_fmt = "界面语言 - 自动 ({1})",
         lang_explicit_fmt = "界面语言 - {1}",
         lang_desc = "自动模式跟随 VISE 或游戏语言（默认回退英文）；点击可切换语言。",
-
-        pause_top_label = "在暂停菜单置顶显示",
-        pause_top_desc = "除 VISE Plugins 列表外，同时在游戏暂停菜单主列表置顶显示 Redline 套件入口。",
 
         quick_hint_tabs = "切换标签",
         quick_hint_adjust = "调整",
