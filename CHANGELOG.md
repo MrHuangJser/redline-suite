@@ -3,7 +3,7 @@
 **Vehicle audio**
 
 - The new engine playback system now covers all 149 combustion profiles. The eight electric profiles stay separate. Some cars share recordings or use a close match.
-- New Annis Elegy RB26DETT set from KCMIR0. New startup, running sound and lift-off for the 1997 Penumbra FF.
+- New Annis Elegy (Skyline) RB26DETT set from KCMIR0. It is still experimental and a work in progress. New startup, running sound and lift-off for the 1997 Penumbra FF.
 - Smoother idle and light throttle. Milder stock Asterope (asterope2, Camry) and Allander (RAV4).
 - New supercharger whine. Downshift blips use each profile's own sounds.
 - Engines you leave running, and one nearby traffic car at a time, can be heard from outside.

@@ -25,7 +25,8 @@ Engine sound, turbo, supercharger, exhaust pops, flames and downshifts for GTA V
 - **Downshift blips** use each profile's own pull and coast sounds. The new supercharger whine is easier to hear at light throttle.
 - **Outside the car,** a supported engine can keep idling after you get out. One nearby traffic car at a time can also use Redline audio.
 - **Garages and tunnels** echo. You can switch it off.
-- **Annis Elegy:** a new Redline-tuned RB26DETT set from KCMIR0. **1997 Penumbra FF:** a new startup, running sound and lift-off.
+- **Annis Elegy (Skyline):** a new Redline-tuned RB26DETT set from KCMIR0. **Still experimental and a work in progress**, so expect it to change.
+- **1997 Penumbra FF:** a new startup, running sound and lift-off.
 - **Your style:** Street, Quiet, Race and Show modes, three engine characters, six flame colors and four sizes.
 - **Street reactions:** bystanders watch, film, cheer or complain. **Rev replies** and **Parked alarms** need Show mode and their own switches, and both start off.
 - **Redline Manager 1.0.5** finds more runner folders, can save a problem report and can turn on an optional Ctrl+F7 menu shortcut.
@@ -129,6 +130,7 @@ Older changes are in the [changelog](CHANGELOG.md) and on the [releases page](ht
 - Nitrous effects are experimental. Crowd and traffic reactions depend on who is nearby and what they are doing.
 - The game's own engine sound still plays underneath. Some LMB players have reported distorted engine sound. This update does not claim to fix that.
 - The VISE Plugins list may ignore a controller. Use the arrow keys, Enter and Esc there.
+- **The Annis Elegy (Skyline) sound is experimental and still a work in progress.** Tell me what sounds off on [Discord](https://discord.gg/Pkmt8JjHfd).
 - With side pipes on the Phoenix, a flame can still come out of the rear.
 - Do not run another engine or exhaust mod on the same car.
 - This is a Windows release. There is no native Linux version.
