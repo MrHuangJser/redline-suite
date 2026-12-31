@@ -784,6 +784,7 @@ local function runQueue()
             table.remove(queue, k)
             if now - f.at < 0.2 and alive(f.car) then
                 if f.group=="nos" and (not mine.flow or f.car~=mine.car) then continue end
+                if f.big and f.group~="traffic" and (f.car~=mine.car or mine.map=="Quiet") then continue end
                 read("GRAPHICS::USE_PARTICLE_FX_ASSET", "u32->", FX_ASSET)
                 local tint=f.group~="traffic" and (mine.flow and mine.nosTint or mine.CUSTOM_FLAME_TINT or mine.fittedTint)
                 if tint then read("GRAPHICS::SET_PARTICLE_FX_NON_LOOPED_COLOUR","f32,f32,f32->",tint[1],tint[2],tint[3]) end
@@ -837,12 +838,20 @@ local function addFlames(car, tips, voice, stage, kind, variant, size, group, of
     if group and group~="traffic" then size*=(mine.PLAYER_FLAME_SIZE or 1) end
     local smallPair = limit==1 and group~=nil and group~="traffic" and tips.bilateral==true
     local paired = #tips>=2 and (kind=="l" or smallPair)
+    -- Two adjacent tips on one side can merge into one flash. Use the
+    -- existing second transient on tip two. Opposing pipes still fire together.
+    local stagger=false
+    if kind=="l" and paired and offsets and not tips.bilateral and list[2] then
+        local a,b=offsets[tips[1]],offsets[tips[2]]
+        stagger=a and b and a[1]*b[1]>0 and
+            (a[1]-b[1])^2+(a[2]-b[2])^2+(a[3]-b[3])^2<=.22^2
+    end
     local impact
     if mine.contact and mine.map=="Show" and kind=="l" and group and group~="traffic"
         and group~="nos" and mine.localDriver and car==mine.car and not mine.flow then impact={} end
     local count = 0
     for i=1,(paired and 2 or math.min(limit,#list)) do
-        local bang=list[paired and 1 or i]
+        local bang=list[paired and not stagger and 1 or i]
         if not bang then break end
 
         count += 1
@@ -1033,7 +1042,7 @@ function mine.launchChord(speed,gas)
 end
 local function newEngine(redline)
     return { red = redline, heat = 0, tail = 0, age = 9, sinceGas = 9, limiter = 0, nextPop = 0,
-        lastShift = -9, lastLift = -9, lastLoud = -9, lastPop = -9, staged = 0, hist = {} }
+        lastShift = -9, lastLift = -9, lastLoud = -LOUD_GAP, lastPop = -9, staged = 0, hist = {} }
 end
 -- Returns what the car should do right now: a kind (s, d, m, l) and why, or nil.
 local function engineStep(e, stage, voice, rpm, speed, gas, dt, launchChord, linked)
@@ -1089,6 +1098,14 @@ local function engineStep(e, stage, voice, rpm, speed, gas, dt, launchChord, lin
     end
 
     -- 0. launch control: both brakes held, stopped, on the gas. Rapid fire until you let go
+    -- A limiter dip is not a launch. Keep earned time for a brief dip only
+    -- while the driver is still pressing all three controls. No pulses in the dip.
+    if launchChord and onGas and speed < 4 and share < .28 and e.staged>0 then
+        e.dip=(e.dip or 0)+dt
+        if e.dip>.14 then e.staged=0 return "stop",nil end
+        return nil
+    end
+    e.dip=nil
     if launchChord and onGas and speed < 4 and share >= 0.28 then
         e.staged += dt
         e.heat = math.min(1, e.heat + dt / 4)
@@ -2271,10 +2288,11 @@ local function sense(dt,car,rpm,speed,gas,hand)
     hot.surge*=math.exp(-dt/.34)
     local heat=math.clamp((hot.temp-.215)/.785,0,1)
     local target=heat*(.78+.19*math.min(1,hot.energy)+.055*hot.surge)
-    hot.bright=approach(hot.bright,target,dt,target>hot.bright and .42 or 1.05)
+    -- Match visible rise to cooling. Thermal mass and smoke use their own state.
+    hot.bright=approach(hot.bright,target,dt,1.05)
 end
 
-function mine.exhaustHeat(dt,car,rpm,speed,gas,hand)
+function mine.exhaustHeat(dt,car,rpm,speed,gas,hand,sampledCar,running)
     if not mine.heatEnabled or not FLAMES or gain<=0 or not mine.supportedPipe
         or not (rpm>=300 and rpm<=20000 and speed>=0 and speed<300 and gas>=0 and gas<=1.01) then
         if hot.car then mine.resetHeat() end
@@ -2299,9 +2317,11 @@ function mine.exhaustHeat(dt,car,rpm,speed,gas,hand)
     end
     if now>=hot.check then
         hot.check=now+.13
-        hot.visible=(secondary or myCar()==car) and read("MISC::_GET_PAUSE_STATE_FLAGS","->i32")==0 and
+        -- Only the player heat check may share a successful read from this same tick.
+        -- Traffic, missing samples and all launch safety checks keep independent reads.
+        hot.visible=(secondary or sampledCar==car or myCar()==car) and read("MISC::_GET_PAUSE_STATE_FLAGS","->i32")==0 and
             (secondary or mine.away or read("CAMERA::_IS_IN_FULL_FIRST_PERSON_MODE","->b")==false) and
-            read("VEHICLE::GET_IS_VEHICLE_ENGINE_RUNNING","h->b",car)==true
+            (running==true or read("VEHICLE::GET_IS_VEHICLE_ENGINE_RUNNING","h->b",car)==true)
     end
     if not hot.visible or mine.flow then
         if hot.untilAt then stopWisps() end
@@ -2621,13 +2641,76 @@ function mine.pilotFile(model,tip,kind,cause,stage,v,inside)
     elseif cause=="downshift" and tag=="demon" then event="b" end
     return "five_"..tag.."_"..event..stage.."_"..v
 end
+function mine.playerFX(car,stage,kind,v,group,retry)
+    if (FLAMES_PER[kind] or 0) == 0 or (kind == "d" and stage < 3) then return end
+    if not FLAMES or gain<=0 then return end
+    local big=kind=="l" and bigFlames
+    if mine.tipsFor~=car and (big or now>=(mine.retryTips or 0)) then
+        local cached=mine.audioCar==car and mine.audioPart==mine.exhaust and mine.audioTips
+        mine.tips=not mine.checkedTips and cached or findTips(car,true)
+        mine.audioTips=mine.tips
+        mine.offsets,mine.rear=rearOutlets(car,mine.model,mine.tips)
+        -- One delayed recheck on a later pop if the part was still streaming.
+        if #mine.tips>0 and (mine.tips.bilateral or mine.checkedTips) then
+            mine.tipsFor=car
+        else
+            mine.checkedTips=true
+            mine.retryTips=now+1
+        end
+        if not retry then
+            local corrected=0
+            if mine.offsets then for _ in mine.offsets do corrected+=1 end end
+            log(string.format("FX model %s exhaust %08X: %d anchors, %d rear corrections, rear %.2f, left/right %s",
+                tostring(mine.model),mine.exhaust or 0,#mine.tips,corrected,mine.rear or 0,
+                mine.tips.bilateral and "paired" or "unconfirmed"))
+        end
+    end
+    -- Only a missed player large burst gets a bounded visual retry. Never
+    -- replay sound, alarms, heat, or the launch itself. Never invent a tip.
+    if big and (#mine.tips==0 or not assetReady()) then
+        if not retry then
+            mine.pendingJet={car=car,part=mine.exhaust,stage=stage,v=v,group=group,at=now+.045,expires=now+.15}
+        elseif now+.045<=retry.expires then
+            retry.at=now+.045
+            mine.pendingJet=retry
+        else
+            log(string.format("big FX missed %s part %08X: %s",tostring(mine.model),mine.exhaust or 0,
+                #mine.tips==0 and "no exhaust anchors" or "particle asset unavailable"))
+        end
+        return
+    end
+    local flames = addFlames(car, mine.tips, mine.voice, stage, kind, v, 1, group, mine.offsets)
+    if big and flames>0 and (mine.loggedJetCar~=car or mine.loggedJetPart~=mine.exhaust or retry) then
+        mine.loggedJetCar,mine.loggedJetPart=car,mine.exhaust
+        log(string.format("big FX queued %s part %08X stage %d %s: %d jets, %s%s",
+            tostring(mine.model),mine.exhaust or 0,stage,group,flames,
+            flames==2 and queue[#queue].at>queue[#queue-1].at and "staggered" or "simultaneous",retry and " after retry" or ""))
+    end
+    if big and flames > 0 and not watch then
+        loudLogged += 1
+        watch = { t = 0, n = 0, stop = now + LENGTH[stage + 1], flames = flames, quiet = loudLogged > 5 }
+    end
+end
+function mine.retryJet()
+    local f=mine.pendingJet
+    if now<f.at then return end
+    mine.pendingJet=nil
+    if now>f.expires or mine.car~=f.car or mine.exhaust~=f.part or mine.stage~=f.stage
+        or mine.map=="Quiet" or not FLAMES or not bigFlames or not alive(f.car)
+        or read("VEHICLE::GET_IS_VEHICLE_ENGINE_RUNNING","h->b",f.car)~=true then return end
+    mine.playerFX(f.car,f.stage,"l",f.v,f.group,f)
+end
 local function myPop(kind, pairedShift, cause)
     local group = cause or "lift"
     local car, stage = mine.car, mine.stage
     if kind ~= "r" then stopRapid() end
     if mine.map=="Quiet" then return end
     local x, y, z = read("ENTITY::GET_ENTITY_COORDS", "h,b->v3", car, true)
-    if type(x) ~= "number" or type(z) ~= "number" or not listen() then return end
+    if type(x) ~= "number" or type(y) ~= "number" or type(z) ~= "number" or not listen() then
+        -- Camera/listener state gates positional audio only.
+        mine.playerFX(car,stage,kind,mine.last%4+1,group)
+        return
+    end
     local v = (mine.last + math.random(1, 3) - 1) % 4 + 1 -- never the same clip twice in a row
     mine.last = v
     local inside = read("CAMERA::_IS_IN_FULL_FIRST_PERSON_MODE", "->b")
@@ -2654,30 +2737,7 @@ local function myPop(kind, pairedShift, cause)
             or ((group=="lift" or group=="overrun" or group=="limiter") and (kind=="l" or kind=="m"))) then
         mine.alarmBump(car,x,y,z,kind,group)
     end
-    if (FLAMES_PER[kind] or 0) == 0 or (kind == "d" and stage < 3) then return end
-    if not FLAMES or gain<=0 then return end
-    if mine.tipsFor~=car and now>=(mine.retryTips or 0) then
-        mine.tips=not mine.checkedTips and mine.audioTips or findTips(car,true)
-        mine.audioTips=mine.tips
-        mine.offsets,mine.rear=rearOutlets(car,mine.model,mine.tips)
-        -- One delayed recheck on a later pop if the part was still streaming.
-        if #mine.tips>0 and (mine.tips.bilateral or mine.checkedTips) then
-            mine.tipsFor=car
-        else
-            mine.checkedTips=true
-            mine.retryTips=now+1
-        end
-        local corrected=0
-        if mine.offsets then for _ in mine.offsets do corrected+=1 end end
-        log(string.format("FX model %s exhaust %08X: %d anchors, %d rear corrections, rear %.2f, left/right %s",
-            tostring(mine.model),mine.exhaust or 0,#mine.tips,corrected,mine.rear or 0,
-            mine.tips.bilateral and "paired" or "unconfirmed"))
-    end
-    local flames = addFlames(car, mine.tips, mine.voice, stage, kind, v, 1, group, mine.offsets)
-    if kind == "l" and flames > 0 and not watch then
-        loudLogged += 1
-        watch = { t = 0, n = 0, stop = now + LENGTH[stage + 1], flames = flames, quiet = loudLogged > 5 }
-    end
+    mine.playerFX(car,stage,kind,v,group)
 end
 local activeModel = nil
 local function clearShift()
@@ -2728,9 +2788,11 @@ local function sampleMine(dt)
     -- Car exit already cleared voices, smoke and audience. Do not repeat those
     -- resets on every on-foot tick between the original half-second lookups.
     if not mine.car and now<mine.lookAt and not shiftEnabled then return end
+    local sampledCar
     if now >= mine.lookAt then
         mine.lookAt = now + (mine.car and .12 or .5)
         local car = native.available() and myCar() or nil
+        sampledCar=car
         if car ~= mine.car then
         drive.primary={}
         if mine.car then mine.previousDriverCar=mine.car end
@@ -2740,6 +2802,7 @@ local function sampleMine(dt)
             mine.resetHeat()
             launchQuietUntil,mine.mutedLaunchCar=0,nil
             stopRapid()
+            mine.pendingJet,mine.loggedJetCar=nil,nil
             mine.exhaust,mine.idleCar=nil,nil
             mine.car, mine.engine, mine.checkAt = car, newEngine(6500), 0
             local model = car and read("ENTITY::GET_ENTITY_MODEL", "h->u64", car)
@@ -2749,6 +2812,7 @@ local function sampleMine(dt)
     end
     local car = mine.car
     if not car or not alive(car) then
+        mine.pendingJet=nil
         mine.flowOff()
         mine.resetAudience() mine.resetHeat()
         stopRapid()
@@ -2758,9 +2822,14 @@ local function sampleMine(dt)
         return
     end
     if now >= mine.checkAt then -- follow the same half-second parts cadence as Spool
+        if not mine.model then
+            local id=read("ENTITY::GET_ENTITY_MODEL","h->u64",car)
+            if type(id)=="string" then mine.model=string.upper(id) end
+        end
         mine.checkAt = now + 0.5
         local stage, exhaust, voice = stageOf(car, mine.model)
         if mine.exhaust~=exhaust or mine.tipsFor and mine.tipsFor~=car then
+            mine.pendingJet=nil
             mine.exhaust,mine.tipsFor,mine.offsets,mine.retryTips,mine.checkedTips=exhaust,nil,nil,0,false
             mine.tips={}
             for i=#queue,1,-1 do if queue[i].group~="traffic" then table.remove(queue,i) end end
@@ -2840,13 +2909,15 @@ local function sampleMine(dt)
         stopRapid()
         return
     end
-    if read("VEHICLE::GET_IS_VEHICLE_ENGINE_RUNNING","h->b",car)==false or read("ENTITY::IS_ENTITY_DEAD","h->b",car)==true then
+    local running=read("VEHICLE::GET_IS_VEHICLE_ENGINE_RUNNING","h->b",car)
+    if running==false or read("ENTITY::IS_ENTITY_DEAD","h->b",car)==true then
+        mine.pendingJet=nil
         stopRapid() mine.flowOff() mine.resetHeat() clearShift() mine.engine.staged=0 return
     end
     local gas=drive.sample(drive.primary,car,rpm,speed,mine.away and not valid(read(SEAT,"h,i32->h",car,-1)))
     local chord=mine.launchChord(speed,gas)
     mine.flowStep(car,rpm,gas,dt)
-    mine.exhaustHeat(dt,car,rpm,speed,gas,chord)
+    mine.exhaustHeat(dt,car,rpm,speed,gas,chord,sampledCar,running)
     mine.audience(car,rpm,speed,gas,dt)
     if mine.PARKED_ALARMS then mine.alarmRev(car,rpm,speed,gas,dt,chord) end
     if not mine.stage then
@@ -3331,7 +3402,10 @@ local function popTraffic(t, kind, d, x, y, z)
     local v = t.last % 2 + 1
     t.last = v
     local bank = d < 45 and "n" or d < 130 and "m" or "f"
-    if d<70 and not t.tips then t.tips=findTips(t.car,true) end
+    if d<70 and (not t.tips or (#t.tips==0 and now>=(t.retryTips or 0))) then
+        t.tips=findTips(t.car,true)
+        if #t.tips==0 then t.retryTips=now+2 end
+    end
     table.insert(pending, {tips=t.tips,
         at = now + d / 343, car = t.car, x = x, y = y, z = z, kind = kind, stage = t.stage,
         file = t.voice .. "_" .. bank .. kind .. t.stage .. "_" .. v,
@@ -3340,7 +3414,6 @@ local function popTraffic(t, kind, d, x, y, z)
     -- Use only the existing speed-of-sound interval. A cold miss never postpones playback.
     if mine.prep.enabled and mine.masterMix>0 then mine.popEvent("T"..pending[#pending].file) end
     if d < 70 and (kind == "m" or kind == "l") then
-        t.tips = t.tips or findTips(t.car)
         addFlames(t.car, t.tips, t.voice, t.stage, kind, v, 0.7)
     end
 end
@@ -3508,6 +3581,7 @@ if vise.events and vise.events.on and vise.events.emit then
         local function yes(i)return v:sub(i,i)=="1" end
         local show=v:sub(1,1)=="3"
         local mode=({"Street","Quiet","Race","Show"})[tonumber(v:sub(1,1))+1]
+        if mode=="Quiet" then mine.pendingJet=nil end
         if mine.MAP~=mode then
             mine.MAP,mine.map,mine.checkAt=mode,mode,0
             mine.engine.afterfire=false
@@ -3575,6 +3649,7 @@ if vise.events and vise.events.on and vise.events.emit then
                 table.remove(voices,i)
             end
         end
+        if mine.pendingJet and (not flames or not bigFlames or not allow[mine.pendingJet.group]) then mine.pendingJet=nil end
         for i=#queue,1,-1 do
             if not flames or (queue[i].big and not bigFlames) or not allow[queue[i].group] then table.remove(queue,i) end
         end
@@ -3723,6 +3798,7 @@ local function cutAudio(gap)
     for _,v in voices do
         if v.id~=rapid and now<v.stop then pcall(mine.stopClip,v.id) end
     end
+    mine.pendingJet=nil
     table.clear(voices) table.clear(queue) table.clear(pending)
     watch,soundUntil=nil,now
     mine.cameraAt,mine.heardAt=nil,nil
@@ -3783,6 +3859,7 @@ vise.on_tick(function(dt)
         watch = nil
         mine.engine.hist = {}
         clearShift()
+        mine.pendingJet=nil
         table.clear(queue) table.clear(pending)
         return
     end
@@ -3800,6 +3877,7 @@ vise.on_tick(function(dt)
     traffic(dt)
     if mine.PARKED_ALARMS and dt<.090 then mine.showStep() end
     mine.nearFX(dt)
+    if mine.pendingJet then mine.retryJet() end
     if #queue > 0 then runQueue() end
     if mine.contact then mine.contactTick() end
     if clipCost.when==now and heartbeat then
@@ -3815,4 +3893,4 @@ vise.on_tick(function(dt)
         report()
     end
 end)
-log("2.16-road.10 ready | rebuilt blips follow suite setting at all trims, pops require a supported exhaust")
+log("2.16-road.11 ready | rebuilt blips follow suite setting at all trims, pops require a supported exhaust")
