@@ -1,10 +1,33 @@
+# Redline 1.1.2 | Skyline turbo rework, better flames and a phone app
+
+**Sound**
+
+- Annis Elegy (Skyline): new twin-turbo response with a fitted turbo. Gentle lifts, hard lifts and quick shifts sound different, with stronger flutter and a longer wind-down. Shifts in higher gears are missed less often. The engine sound, pop timing and handling are unchanged. Still experimental and a work in progress.
+
+**Exhaust**
+
+- Big flames can fire on the first burst that qualifies, survive short limiter dips and retry late effects without a second bang. This includes the Penumbra FF. Exhaust, engine level and cooldown rules still apply.
+- Exhaust tip glow builds more gradually.
+
+**Phone, menu and Manager**
+
+- New Redline Audio phone app with the same settings and seven volume sliders as the pause menu.
+- Better handling of Back and Select, and fewer repeated menu writes.
+- Manager 1.0.7 can save the optional Phone Unlock by Kingy420. It never installs it for you.
+
+**Known limits**
+
+- Shifts are detected from RPM and load, not the exact gear.
+- The game's own engine sound still plays underneath.
+- No promise for every runner, phone setup or car, and no Linux version.
+
 # Redline 1.1.1 | Sound startup hotfix
 
 - Fixed EngineToneMotion and Spool crashing at startup on PCs without AVX-512. The menu could appear while the custom sounds were missing. Both plugins are rebuilt for baseline x64.
 - Manager 1.0.6 offers a 1.8 MB update for a complete 1.1.0, or the full package for new, older or incomplete installs.
 - Car sounds, tuning, shifts, exhaust effects and settings are unchanged. The Annis Elegy (Skyline) sound is still experimental and a work in progress.
 
-The crash was recreated in a simulation and the new plugins passed the same tests. No affected player has confirmed the fix yet.
+The crash was recreated in a simulation and the new plugins passed the same tests. Two affected players have since confirmed the fix.
 
 # Redline 1.1.0 | Engine Audio Overhaul, Part 2
 
