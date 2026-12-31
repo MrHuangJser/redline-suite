@@ -1,3 +1,11 @@
+# Redline 1.1.1 | Sound startup hotfix
+
+- Fixed EngineToneMotion and Spool crashing at startup on PCs without AVX-512. The menu could appear while the custom sounds were missing. Both plugins are rebuilt for baseline x64.
+- Manager 1.0.6 offers a 1.8 MB update for a complete 1.1.0, or the full package for new, older or incomplete installs.
+- Car sounds, tuning, shifts, exhaust effects and settings are unchanged. The Annis Elegy (Skyline) sound is still experimental and a work in progress.
+
+The crash was recreated in a simulation and the new plugins passed the same tests. No affected player has confirmed the fix yet.
+
 # Redline 1.1.0 | Engine Audio Overhaul, Part 2
 
 **Vehicle audio**

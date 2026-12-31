@@ -11,11 +11,17 @@
 
 **语言：** [English](README.md) · 简体中文
 
-[**Redline Manager（Windows）**](https://github.com/ywsav/redline-suite/releases/download/v1.1.0/Redline-Manager-1.0.5.exe) · [**下载 Redline 1.1.0 · 完整安装包**](https://github.com/ywsav/redline-suite/releases/download/v1.1.0/Redline-1.1.0-FULL.zip) · [**从完整版 1.0.9 更新**](https://github.com/ywsav/redline-suite/releases/download/v1.1.0/Redline-1.1.0-UPDATE-from-1.0.9.zip) · [**观看演示视频**](https://youtu.be/r12GhWq3ho4) · [**加入 Discord**](https://discord.gg/Pkmt8JjHfd) · [安装](#安装) · [多语言支持](#多语言支持i18n) · [常见问题排查](#常见问题排查) · [各部件作用](#各部件作用) · [如何触发效果](#如何触发效果) · [支持车型列表](#引擎声浪配置)
+[**Redline Manager（Windows）**](https://github.com/ywsav/redline-suite/releases/download/v1.1.1/Redline-Manager-1.0.6.exe) · [**下载 Redline 1.1.1 · 完整安装包**](https://github.com/ywsav/redline-suite/releases/download/v1.1.1/Redline-1.1.1-FULL.zip) · [**从完整版 1.1.0 更新**](https://github.com/ywsav/redline-suite/releases/download/v1.1.1/Redline-1.1.1-UPDATE-from-1.1.0.zip) · [**观看演示视频**](https://youtu.be/r12GhWq3ho4) · [**加入 Discord**](https://discord.gg/Pkmt8JjHfd) · [安装](#安装) · [多语言支持](#多语言支持i18n) · [常见问题排查](#常见问题排查) · [各部件作用](#各部件作用) · [如何触发效果](#如何触发效果) · [支持车型列表](#引擎声浪配置)
 
 </div>
 
 **首次使用 Redline？** 请使用管理器或完整安装包 ZIP，无需先安装任何旧版本。
+
+## 1.1.1 热修复：更新 1.1.0 后没有自定义声浪？
+
+**Redline 菜单能打开，但引擎或涡轮声浪消失了？请升级到 1.1.1。** 1.1.0 的两个音频插件在不支持 AVX-512 的处理器（如 Intel 第 12 至 14 代桌面 CPU、AMD Ryzen 5000 及更早型号）上可能会在启动时崩溃。两个插件现已按通用 x64 基线重新构建，可在任意 64 位 Windows CPU 上运行。
+
+车辆声浪、调校与控制项均与 1.1.0 保持一致。该修复已通过复现崩溃的离线测试，欢迎在 [Discord](https://discord.gg/Pkmt8JjHfd) 反馈实际体验。
 
 ## 1.1.0 新特性：引擎声浪重制 · 第二阶段
 
@@ -111,11 +117,11 @@ Redline 会实时读取当前车辆安装的改装件。更改改装，声浪随
 
 ## 安装
 
-[**下载 Redline Manager 1.0.5（Windows x64）**](https://github.com/ywsav/redline-suite/releases/download/v1.1.0/Redline-Manager-1.0.5.exe)（可选，未签名，需要 .NET Framework 4.8）。它会自动从本仓库下载 Redline、校验每个文件、先做备份并保留你的设置。VISE 需单独安装。旧版管理器不兼容 1.1.0。
+[**下载 Redline Manager 1.0.6（Windows x64）**](https://github.com/ywsav/redline-suite/releases/download/v1.1.1/Redline-Manager-1.0.6.exe)（可选，未签名，需要 .NET Framework 4.8）。它会自动从本仓库下载 Redline、校验每个文件、先做备份并保留你的设置。VISE 需单独安装。Manager 1.0.4 与 1.0.5 支持在线自更新，更早版本不兼容当前版本。
 
-> **关于管理器界面语言：** `Redline-Manager-1.0.5.exe` 为官方发布的独立 Windows 程序（仓库内不含源码），其界面按钮为英文。下面标注了常用按钮的中文说明。
+> **关于管理器界面语言：** `Redline-Manager-1.0.6.exe` 为官方发布的独立 Windows 程序（仓库内不含源码），其界面按钮为英文。下面标注了常用按钮的中文说明。
 
-**已经在使用 Manager 1.0.4？** 关闭游戏，选择你的游戏目录，点击 **Check for updates**（检查更新），再点击 **Update & restart**（更新并重启）。管理器会先完成自身更新，再更新 Redline 文件。请将管理器放在下载或文档等常规目录中，以便正常替换自身。
+**已经在使用 Manager 1.0.4 或 1.0.5？** 关闭游戏，选择你的游戏目录，点击 **Check for updates**（检查更新），再点击 **Update & restart**（更新并重启）。管理器会先完成自身更新，再更新 Redline 文件。请将管理器放在下载或文档等常规目录中，以便正常替换自身。
 
 - **Check for updates**：检查新版本
 - **Update & restart**：更新并重启管理器
@@ -123,9 +129,9 @@ Redline 会实时读取当前车辆安装的改装件。更改改装，声浪随
 
 ### 手动下载
 
-[**下载 Redline 1.1.0 · 完整安装包**](https://github.com/ywsav/redline-suite/releases/download/v1.1.0/Redline-1.1.0-FULL.zip)（1.22 GB）：适用于首次安装、旧版本升级、音频缺失或不确定当前环境状态的情况，包含全部历史更新。
+[**下载 Redline 1.1.1 · 完整安装包**](https://github.com/ywsav/redline-suite/releases/download/v1.1.1/Redline-1.1.1-FULL.zip)（1.22 GB）：适用于首次安装、旧版本升级、音频缺失或不确定当前环境状态的情况，包含全部历史更新。
 
-[**从完整版 1.0.9 更新**](https://github.com/ywsav/redline-suite/releases/download/v1.1.0/Redline-1.1.0-UPDATE-from-1.0.9.zip)（600 MB）：仅适用于已完整安装且未改动的 1.0.9 环境，不会覆盖 `Spool.ini`。
+[**从完整版 1.1.0 更新**](https://github.com/ywsav/redline-suite/releases/download/v1.1.1/Redline-1.1.1-UPDATE-from-1.1.0.zip)（1.8 MB）：仅适用于已完整安装且未改动的 1.1.0 环境，不会覆盖 `Spool.ini`。
 
 **请二选一。** 请至少预留约 1.5 GB 可用空间，另加下载包与备份所需空间。需另行准备 GTA VI Build 1.0.2.1（离线故事模式）与 VISE。GitHub 自动生成的源代码压缩包不包含音频库。
 
@@ -135,7 +141,7 @@ Redline 会实时读取当前车辆安装的改装件。更改改装，声浪随
 2. 通过最新 `vise.log` 确认正在使用的运行器目录（LMB 通常为 `bin` 文件夹）。
 3. 使用管理器选择该目录，或直接将压缩包中的 `scripts` 与 `plugins` 文件夹复制到该目录，选择合并文件夹并替换旧版 Redline 文件。如果你修改过 `plugins/Spool.ini`，请保留自定义版本。
 4. 启动游戏，打开 **暂停菜单 > VISE Plugins > Redline Suite** 或 **VISE > 扩展与自定义菜单 > Redline 套件**。恢复游戏即可保存设置。
-5. 检查最新 `vise.log`，确认出现 **Suite 1.1.0 ready**。
+5. 检查最新 `vise.log`，确认出现 **Suite 1.1.1 ready**、**EngineToneMotion** 就绪以及 **Spool** 已加载。
 
 历史版本变更请参阅 [更新日志](CHANGELOG.md) 与 [Releases 页面](https://github.com/ywsav/redline-suite/releases)。
 
@@ -200,7 +206,7 @@ Redline 现已内置可扩展的多语言框架（默认包含 **English** 与 *
 
 - **自动检测：** 在默认的**自动**模式下，会依次检测 VISE 界面语言（`plugins/vise-menu-settings.json`）与游戏语言（`LOCALIZATION::GET_CURRENT_LANGUAGE`），未匹配时自动回退至 **English**。
 - **游戏内实时切换：** 进入 **兼容性与重置 > 界面语言**，可在 **自动 / English / 简体中文** 之间实时切换，无需重启游戏。切换结果会持久化保存，并同步通知 `Overrun.luau` 切换通知文本语言。
-- **1.1.0 已知边界说明：** 当前随 1.1.0 发布的预编译 `plugins/Spool.asi`（`0.47-road.6`）对应的 Pause 面板与 `Ctrl+F7` 快捷菜单界面仍为英文，待上游将 1.1.0 的 C++ 源码合入 `src/` 后即可一并支持原生简体中文渲染；在此期间，**VISE > 扩展与自定义菜单 > Redline 套件** 以及所有游戏内通知在 1.1.0 下已完整中文化。
+- **1.1.1 已知边界说明：** 当前随 1.1.1 发布的预编译 `plugins/Spool.asi` 对应的 Pause 面板与 `Ctrl+F7` 快捷菜单界面仍为英文，待上游将 1.1.0/1.1.1 的 C++ 源码合入 `src/` 后即可一并支持原生简体中文渲染；在此期间，**VISE > 扩展与自定义菜单 > Redline 套件** 以及所有游戏内通知在 1.1.1 下已完整中文化。
 - **如何贡献新语言：** 在 `scripts/lib/redline_i18n.luau`（或 `scripts/lib/redline_locales/<语言代码>.luau`）以及 `src/redline_i18n.hpp` 中新增语言表，缺失条目会自动回退到英文，不会影响原功能。
 
 ## 引擎声浪配置
@@ -218,7 +224,7 @@ Redline 现已内置可扩展的多语言框架（默认包含 **English** 与 *
 
 | 问题现象 | 解决办法 |
 |---|---|
-| 大多数车辆没有自定义声浪 | 请将 `Redline-1.1.0-FULL.zip` 直接安装到你当前正在使用的运行器目录中。 |
+| 大多数车辆没有自定义声浪 | 如使用的是 1.1.0，请先升级到 1.1.1（其音频插件在部分 CPU 上可能启动失败）；否则请将 `Redline-1.1.1-FULL.zip` 直接安装到你当前正在使用的运行器目录中。 |
 | 菜单中找不到 Redline | 确认 `Redline.luau` 直接位于 `scripts` 文件夹内（不要多套一层目录），且复制到了你实际启动游戏的运行器目录。 |
 | Redline 窗口卡在屏幕上，或按 Insert 导致游戏崩溃 | 替换旧版 Redline 文件，并改用暂停菜单入口进入。 |
 | 手柄在 `VISE Plugins` 列表中无响应 | 在该列表中使用键盘方向键、Enter 和 Esc；进入 Redline 套件菜单后可使用十字键或左摇杆。 |
@@ -235,7 +241,7 @@ Redline 现已内置可扩展的多语言框架（默认包含 **English** 与 *
 
 ### 注意事项
 
-- 1.1.0 在 VODKA Continued 上分阶段测试；其他运行器暂未在该版本下完整测试。
+- 1.1.0 在 VODKA Continued 上分阶段测试，1.1.1 重新构建了两个音频插件并通过离线测试；其他运行器暂未在该版本下完整测试。
 - **请先备份。** 保留一份旧版 Redline 文件的副本以便随时回滚。
 - **已知问题：** 当 Phoenix 安装侧排气管时，大型排气火焰仍可能从车尾喷出。
 
