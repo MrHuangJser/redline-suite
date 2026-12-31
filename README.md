@@ -129,7 +129,9 @@ The handbrake is **Space** on keyboard, or **A** / **Cross** on a controller. Po
 
 [**Update from complete 1.1.1**](https://github.com/ywsav/redline-suite/releases/download/v1.1.2/Redline-1.1.2-UPDATE-from-1.1.1.zip) (6.8 MB) only over a complete 1.1.1. It leaves Spool.ini alone.
 
-**Choose one.** Have about 1.5 GB free, plus room for the download and a backup. GTA VI build 1.0.2.1 in offline story mode and VISE are required separately. The automatic GitHub source code archives do not include the sound libraries.
+**Optional M4 and Charger pack:** [download](https://github.com/ywsav/redline-suite/releases/download/v1.1.2/Redline-1.1.2-OPTIONAL-M4-Charger.zip) (9.9 MB). Most players should skip it. It is a test profile for a Cypher replaced with a BMW M4 G82, and it changes every Cypher. Install normal 1.1.2 first and follow the README in the zip.
+
+**Choose one standard download.** Have about 1.5 GB free, plus room for the download and a backup. GTA VI build 1.0.2.1 in offline story mode and VISE are required separately. The automatic GitHub source code archives do not include the sound libraries.
 
 ### Steps
 

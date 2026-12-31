@@ -9,6 +9,10 @@
 - Big flames can fire on the first burst that qualifies, survive short limiter dips and retry late effects without a second bang. This includes the Penumbra FF. Exhaust, engine level and cooldown rules still apply.
 - Exhaust tip glow builds more gradually.
 
+**Optional pack**
+
+- A separate M4 and Charger pack gives the Cypher a BMW M4 G82 sound edited from No Hesi. It is a test profile and not part of the normal install.
+
 **Phone, menu and Manager**
 
 - New Redline Audio phone app with the same settings and seven volume sliders as the pause menu.
