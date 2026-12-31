@@ -7,19 +7,23 @@
 **Your build finally sounds like your build.**<br>
 Engine sound, turbo, supercharger, exhaust pops, flames and downshifts for GTA VI story mode. Tuned against real vehicles and driven by the parts on your car.
 
-**149 engine profiles** · **8 electric and hybrid profiles** · **10,057 sounds** · **4 drive modes** · **7 volume levels**
+**149 engine profiles** · **8 electric and hybrid profiles** · **10,058 sounds** · **4 drive modes** · **7 volume levels**
 
-[**Redline Manager for Windows**](https://github.com/ywsav/redline-suite/releases/download/v1.1.1/Redline-Manager-1.0.6.exe) · [**Download Redline 1.1.1 · Full install**](https://github.com/ywsav/redline-suite/releases/download/v1.1.1/Redline-1.1.1-FULL.zip) · [**Update from complete 1.1.0**](https://github.com/ywsav/redline-suite/releases/download/v1.1.1/Redline-1.1.1-UPDATE-from-1.1.0.zip) · [**Watch the showcase**](https://youtu.be/r12GhWq3ho4) · [**Join the Discord**](https://discord.gg/Pkmt8JjHfd) · [Install](#install) · [Quick fixes](#quick-fixes) · [What each part does](#what-each-part-does) · [How to set it off](#how-to-set-it-off) · [Car list](#engine-profiles)
+[**Redline Manager for Windows**](https://github.com/ywsav/redline-suite/releases/download/v1.1.2/Redline-Manager-1.0.7.exe) · [**Download Redline 1.1.2 · Full install**](https://github.com/ywsav/redline-suite/releases/download/v1.1.2/Redline-1.1.2-FULL.zip) · [**Update from complete 1.1.1**](https://github.com/ywsav/redline-suite/releases/download/v1.1.2/Redline-1.1.2-UPDATE-from-1.1.1.zip) · [**Watch the showcase**](https://youtu.be/r12GhWq3ho4) · [**Join the Discord**](https://discord.gg/Pkmt8JjHfd) · [Install](#install) · [Quick fixes](#quick-fixes) · [What each part does](#what-each-part-does) · [How to set it off](#how-to-set-it-off) · [Car list](#engine-profiles)
 
 </div>
 
 **New to Redline?** Use the Manager or the full install. No earlier version is needed.
 
-## 1.1.1 hotfix: no custom sound after 1.1.0?
+## New in 1.1.2: Skyline turbo, better flames and a phone app
 
-**Redline opened in the menu, but the engine or turbo sounds were gone? Get 1.1.1.** The 1.1.0 sound plugins could crash at startup on PCs without AVX-512, such as Intel 12th to 14th gen desktop chips and AMD Ryzen 5000 and older. Both plugins are rebuilt to run on any 64-bit Windows CPU.
+- **Annis Elegy (Skyline) turbo rework.** Fit a turbo, then ease off, snap the throttle shut or shift under boost. Each one now sounds different, with stronger flutter and a longer wind-down. The RB26 engine sound is the same. **Still experimental and a work in progress.**
+- **Big flames fire more reliably,** including on the Penumbra FF. You still need the top exhaust and engine level 2 or higher.
+- **Exhaust heat builds gradually** instead of jumping to a glow.
+- **Redline Audio on your phone.** The same settings and all seven volume sliders. Look on the home screen or under **Apps**.
+- **Manager 1.0.7** can save Kingy420's optional Phone Unlock from **Help & logs**. You only need it if your phone is full of apps and will not scroll.
 
-The car sounds, tuning and controls are the same as 1.1.0. The fix passed offline tests that recreate the crash. No affected player has confirmed it yet, so tell me how it goes on [Discord](https://discord.gg/Pkmt8JjHfd).
+**No custom sound on 1.1.0?** That was a startup crash on PCs without AVX-512. It was fixed in 1.1.1, two players have confirmed it, and the fix is included here.
 
 ## New in 1.1.0: Engine Audio Overhaul, Part 2
 
@@ -43,7 +47,7 @@ The car sounds, tuning and controls are the same as 1.1.0. The fix passed offlin
 
 ## Built on real numbers
 
-![149 engine profiles plus 8 electric and hybrid, 10,057 sounds, 1,000+ recordings measured, 7 volume levels, 4 drive modes](images/9-real-numbers.jpg)
+![149 engine profiles plus 8 electric and hybrid, 10,058 sounds, 1,000+ recordings measured, 7 volume levels, 4 drive modes](images/9-real-numbers.jpg)
 
 - **1,000+ recordings of real vehicles measured** while building the original profiles.
 - **From single-cylinders to a W16.** Cylinder layout and firing pattern are modeled. A cross-plane V8, a flat-six and an inline-four do not fire the same way, so they are not built the same way.
@@ -107,7 +111,7 @@ Fit the **top exhaust** first. Flutter only needs a turbo.
 | **The big flame** | Engine level 2 or higher. Drive hard for a few seconds, then lift off fully. |
 | **Limiter bursts** | Hold the gas at the rev limiter. |
 | **Rev-match blip** | Turn on **Downshift rev-match blips** in the menu, then slow down from speed and let the car drop a gear. |
-| **Turbo flutter** | Build boost, then lift off. |
+| **Turbo flutter** | Build boost, then lift off. On the Annis Elegy, try a gentle lift, a hard lift and a shift under boost. |
 
 The handbrake is **Space** on keyboard, or **A** / **Cross** on a controller. Pops are spaced out on purpose, so not every lift will fire one.
 
@@ -115,17 +119,19 @@ The handbrake is **Space** on keyboard, or **A** / **Cross** on a controller. Po
 
 ## Install
 
-[**Download Redline Manager 1.0.6 for Windows x64**](https://github.com/ywsav/redline-suite/releases/download/v1.1.1/Redline-Manager-1.0.6.exe) (optional, unsigned, needs .NET Framework 4.8). It downloads Redline from this repository, checks every file, makes a backup first and keeps your settings. Install VISE separately. Managers 1.0.4 and 1.0.5 can update themselves. Older ones do not work with this version.
+[**Download Redline Manager 1.0.7 for Windows x64**](https://github.com/ywsav/redline-suite/releases/download/v1.1.2/Redline-Manager-1.0.7.exe) (optional, unsigned, needs .NET Framework 4.8). It downloads Redline from this repository, checks every file, makes a backup first and keeps your settings. Install VISE separately. Managers 1.0.4 and newer can update themselves. Older ones do not work with this version.
 
-**Already have Manager 1.0.4 or 1.0.5?** Close the game, pick your game folder, click **Check for updates**, then **Update & restart**. The Manager updates itself, then your Redline files. Keep the Manager in a normal folder on your PC, such as Downloads or Documents, so it can replace itself.
+**Already have Manager 1.0.4, 1.0.5 or 1.0.6?** Close the game, pick your game folder, click **Check for updates**, then **Update & restart**. The Manager updates itself, then your Redline files. Keep the Manager in a normal folder on your PC, such as Downloads or Documents, so it can replace itself.
 
 ### Manual downloads
 
-[**Download Redline 1.1.1 · Full install**](https://github.com/ywsav/redline-suite/releases/download/v1.1.1/Redline-1.1.1-FULL.zip) (1.22 GB) for a new install, an older version, missing sounds or if you are not sure. It includes every earlier update.
+[**Download Redline 1.1.2 · Full install**](https://github.com/ywsav/redline-suite/releases/download/v1.1.2/Redline-1.1.2-FULL.zip) (1.22 GB) for a new install, an older version, missing sounds or if you are not sure. It includes every earlier update.
 
-[**Update from complete 1.1.0**](https://github.com/ywsav/redline-suite/releases/download/v1.1.1/Redline-1.1.1-UPDATE-from-1.1.0.zip) (1.8 MB) only over a complete 1.1.0. It leaves Spool.ini alone.
+[**Update from complete 1.1.1**](https://github.com/ywsav/redline-suite/releases/download/v1.1.2/Redline-1.1.2-UPDATE-from-1.1.1.zip) (6.8 MB) only over a complete 1.1.1. It leaves Spool.ini alone.
 
-**Choose one.** Have about 1.5 GB free, plus room for the download and a backup. GTA VI build 1.0.2.1 in offline story mode and VISE are required separately. The automatic GitHub source code archives do not include the sound libraries.
+**Optional M4 and Charger pack:** [download](https://github.com/ywsav/redline-suite/releases/download/v1.1.2/Redline-1.1.2-OPTIONAL-M4-Charger.zip) (9.9 MB). Most players should skip it. It is a test profile for a Cypher replaced with a BMW M4 G82, and it changes every Cypher. Install normal 1.1.2 first and follow the README in the zip.
+
+**Choose one standard download.** Have about 1.5 GB free, plus room for the download and a backup. GTA VI build 1.0.2.1 in offline story mode and VISE are required separately. The automatic GitHub source code archives do not include the sound libraries.
 
 ### Steps
 
@@ -133,13 +139,15 @@ The handbrake is **Space** on keyboard, or **A** / **Cross** on a controller. Po
 2. Find the runner folder with your newest vise.log. For LMB this is usually the bin folder.
 3. Use the Manager and pick that folder, or copy the scripts and plugins folders from the ZIP into it. Merge the folders and replace old Redline files. Keep your own plugins/Spool.ini if you changed it.
 4. Start the game and open **Pause > VISE Plugins > Redline Suite**. Resume the game to save your choices.
-5. Check the fresh vise.log for **Suite 1.1.1 ready**, **EngineToneMotion** ready and **Spool** loaded.
+5. Check the fresh vise.log for **Suite 1.1.2 ready**, **EngineToneMotion** ready and **Spool** loaded.
 
 Older changes are in the [changelog](CHANGELOG.md) and on the [releases page](https://github.com/ywsav/redline-suite/releases).
 
 ## Compatibility and known issues
 
-- **Tested in stages on VODKA Continued**, with the last menu checks on VISE 1.2.2. Other runners are untested on this version.
+- **Tested on VODKA Continued.** Other runners are untested on this version.
+- The phone app needs a VISE version with phone app support. If it does not show up, the pause menu has the same settings.
+- A big flame can still miss if the game never gives a usable exhaust tip.
 - **149 profiles is not 149 new recordings.** Some cars share recordings or use a close match. Diesels, bikes, the ATV and some luxury cars are the most approximate.
 - Nitrous effects are experimental. Crowd and traffic reactions depend on who is nearby and what they are doing.
 - The game's own engine sound still plays underneath. Some LMB players have reported distorted engine sound. This update does not claim to fix that.
@@ -202,13 +210,14 @@ Each profile is modeled on a real engine. Many now use edited recordings, credit
 ## Quick fixes
 | Problem | Try this |
 |---|---|
-| Most cars have no custom sound | On 1.1.0, get 1.1.1 first: its audio could fail to start on many PCs. Otherwise install Redline-1.1.1-FULL.zip directly in your active runner folder. |
+| Most cars have no custom sound | On 1.1.0, update first: its audio could fail to start on many PCs. Otherwise install Redline-1.1.2-FULL.zip directly in your active runner folder. |
 | Redline is not in the menu | Check that `Redline.luau` is directly inside `scripts`, with no extra folder around it, and that you copied into the runner you actually play on. |
 | A Redline window is stuck on screen, or Insert crashes the game | Replace the old Redline files and use the pause menu route. |
 | The controller does nothing in the VISE Plugins list | Use the arrow keys, Enter and Esc there. Use the D-pad or left stick inside Redline Suite. |
 | Settings did not save | Resume the game after changing them. |
 | No pops or flames | Fit the **top exhaust**, the last one in the shop's list. Big flames also need engine level 2 or higher. |
 | Launch pops stopped working | They moved in 1.1.0. Hold the handbrake, **brake** and throttle together at a stop. |
+| Redline Audio is not on the phone | Look under **Apps**. If your phone is full and will not scroll, see Phone Unlock in Manager > Help & logs. The pause menu always has the same settings. |
 | No downshift blips | They are now off by default. Turn on **Downshift rev-match blips** in the menu. |
 | Doubled or messy sound | Check for duplicate installs. Try Share if you have another exhaust mod. LMB distortion is still under investigation. |
 | An older release still loads | Check the first line of vise.log for the active runner folder. Replace both Redline folders there. |
@@ -219,7 +228,7 @@ If engine audio sounds distorted, compare the same car with **Engine running sou
 
 ### Good to know
 
-- 1.1.0 was tested in stages on VODKA Continued. 1.1.1 only rebuilds the two sound plugins and was tested offline. Other runners are untested on this version.
+- The new Annis Elegy sound was approved in game on VODKA Continued. The rest of 1.1.2 was mostly checked offline. Other runners are untested on this version.
 - **Back up first.** Keep a copy of your older Redline files so you can put them back.
 - **Known issue:** with side pipes on the Phoenix, a big flame can still come out of the rear.
 
@@ -252,7 +261,7 @@ The recordings behind these sounds belong to their creators, not to Redline. The
 
 - **KCMIR0**, RB26DETT: Annis Elegy
 - **RV SOUND**, with the creators of the original Charger Redeye and C63 AMG packs
-- **RevoluSound Team (RST)**, sound packs used across many cars
+- **RevoluSound Team (RST)**, sound packs used across many cars, and the Annis Elegy turbo valve sounds
 - **Sash**, sound packs used across many cars
 - **No Hesi**, sound packs used across several cars
 - **OFLU**, GK Spec R34 car bank
@@ -263,6 +272,8 @@ Please get their original sounds from them. Redline's license does not cover the
 ## Credits and license
 
 **Made by ywsav (Aries).** Copyright (c) 2026, all rights reserved. Free to play with and free to show in videos with credit. Do not reupload it, reuse its files or publish edited versions without permission. See [LICENSE](LICENSE).
+
+Optional Phone Unlock by [Kingy420](https://www.youtube.com/@officialkingyy), included unchanged under its MIT license.
 
 Made with the help of AI tools. `SHA256SUMS.txt` lists the fingerprint of every file in the official zip. If an unchanged file differs, download a fresh copy.
 
